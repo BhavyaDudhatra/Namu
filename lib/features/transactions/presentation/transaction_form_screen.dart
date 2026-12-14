@@ -12,9 +12,11 @@ import '../../../core/utils/validators.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/ledger_entity.dart';
 import '../../../shared/models/ledger_transaction.dart';
+import '../../../shared/models/organization.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../entities/presentation/entity_form_screen.dart';
+import 'organization_screen.dart';
 
 class TransactionFormScreen extends ConsumerStatefulWidget {
   const TransactionFormScreen({
@@ -57,6 +59,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   DateTime? _dueDate;
   DateTime? _expectedReturnDate;
 
+  int? _categoryId;
+  String? _categoryName;
+  List<int> _tagIds = [];
+  List<String> _tagNames = [];
+
   bool get _isEditing => widget.transactionId != null;
 
   @override
@@ -93,6 +100,13 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           _selected = await ref.read(
             entityLedgerProvider(transaction.entityId).future,
           );
+          _categoryId = transaction.categoryId;
+          _categoryName = transaction.categoryName;
+          _tagIds = transaction.tags
+              .where((tag) => tag.id != null)
+              .map((tag) => tag.id!)
+              .toList();
+          _tagNames = transaction.tags.map((tag) => tag.displayName).toList();
         }
       } catch (error) {
         if (mounted) {
@@ -157,6 +171,179 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     final id = created?.id;
     if (id == null) return null;
     return ref.read(entityRepositoryProvider).getLedger(id);
+  }
+
+  Future<void> _syncOrganizationLabels() async {
+    final repo = ref.read(organizationRepositoryProvider);
+    final category = _categoryId == null
+        ? null
+        : await repo.category(_categoryId!);
+    final tags = await repo.tags();
+    if (!mounted) return;
+    setState(() {
+      _categoryName = category?.displayName;
+      _tagNames = tags
+          .where((tag) => _tagIds.contains(tag.id))
+          .map((tag) => tag.displayName)
+          .toList();
+    });
+  }
+
+  Future<void> _pickCategory() async {
+    final categories = await ref.read(activeCategoriesProvider.future);
+    if (!mounted) return;
+    final result = await showModalBottomSheet<({int? id, bool manage})>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Row(
+                children: [
+                  Text(
+                    'Choose a category',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.pop(context, (id: _categoryId, manage: true)),
+                    child: const Text('Manage'),
+                  ),
+                ],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.category_outlined),
+              title: const Text('Uncategorized'),
+              selected: _categoryId == null,
+              onTap: () => Navigator.pop(context, (id: null, manage: false)),
+            ),
+            for (final category in categories)
+              ListTile(
+                leading: Icon(
+                  Icons.category_outlined,
+                  color: Color(
+                    category.colorValue ??
+                        OrganizationColors.forName(category.name),
+                  ),
+                ),
+                title: Text(category.displayName),
+                selected: _categoryId == category.id,
+                onTap: () =>
+                    Navigator.pop(context, (id: category.id, manage: false)),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (result == null) return;
+    if (result.manage) {
+      if (!mounted) return;
+      await Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const OrganizationScreen()));
+      return;
+    }
+    setState(() => _categoryId = result.id);
+    await _syncOrganizationLabels();
+  }
+
+  Future<void> _pickTags() async {
+    final allTags = await ref.read(tagsProvider.future);
+    if (!mounted) return;
+    var selected = {..._tagIds};
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setStateSheet) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Row(
+                  children: [
+                    Text(
+                      'Tags',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: const Text('Manage'),
+                    ),
+                  ],
+                ),
+              ),
+              if (allTags.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text('No tags yet. Use Manage to add one.'),
+                )
+              else
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: [
+                      for (final tag in allTags)
+                        CheckboxListTile(
+                          value: selected.contains(tag.id),
+                          title: Text(tag.displayName),
+                          secondary: Icon(
+                            Icons.sell_outlined,
+                            color: Color(
+                              tag.colorValue ??
+                                  OrganizationColors.forName(tag.name),
+                            ),
+                          ),
+                          onChanged: (value) => setStateSheet(() {
+                            if (value == true) {
+                              if (tag.id != null) selected.add(tag.id!);
+                            } else {
+                              selected.remove(tag.id);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                child: Row(
+                  children: [
+                    TextButton(
+                      onPressed: () => setStateSheet(() => selected.clear()),
+                      child: const Text('Clear'),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(context, true),
+                      child: const Text('Done'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (saved == true) {
+      setState(() => _tagIds = selected.toList());
+      await _syncOrganizationLabels();
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const OrganizationScreen()));
   }
 
   Future<void> _pickDate() async {
@@ -399,6 +586,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           isRecoverable: _expectReturn,
           dueDate: _expectReturn ? _dueDate : null,
           expectedReturnDate: _expectReturn ? _expectedReturnDate : null,
+          categoryId: _categoryId,
+          tagIds: _tagIds,
           attachments: attachments,
         );
       } else {
@@ -414,6 +603,8 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           isRecoverable: _expectReturn,
           dueDate: _expectReturn ? _dueDate : null,
           expectedReturnDate: _expectReturn ? _expectedReturnDate : null,
+          categoryId: _categoryId,
+          tagIds: _tagIds,
           attachments: attachments,
         );
       }
@@ -556,6 +747,42 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               ),
               const SizedBox(height: 8),
               _EntitySelector(ledger: _selected, onTap: _pickEntity),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _PickerTile(
+                      icon: Icons.category_outlined,
+                      label: 'Category (optional)',
+                      value: _categoryName ?? 'Uncategorized',
+                      onTap: _pickCategory,
+                      onClear: _categoryId == null
+                          ? null
+                          : () => setState(() {
+                              _categoryId = null;
+                              _categoryName = null;
+                            }),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _PickerTile(
+                      icon: Icons.sell_outlined,
+                      label: 'Tags (optional)',
+                      value: _tagNames.isEmpty
+                          ? 'No tags'
+                          : _tagNames.join(', '),
+                      onTap: _pickTags,
+                      onClear: _tagIds.isEmpty
+                          ? null
+                          : () => setState(() {
+                              _tagIds.clear();
+                              _tagNames.clear();
+                            }),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 20),
               Text(
                 'Payment mode',

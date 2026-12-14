@@ -10,10 +10,7 @@ import '../../../shared/models/filters.dart';
 import '../../../shared/providers/app_providers.dart';
 
 /// Opens the full filtering sheet for the transaction history.
-Future<void> showTransactionFilterSheet(
-  BuildContext context,
-  WidgetRef ref,
-) {
+Future<void> showTransactionFilterSheet(BuildContext context, WidgetRef ref) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -36,6 +33,8 @@ class _TransactionFilterSheetState
   TransactionType? _type;
   EntityType? _entityType;
   PaymentMode? _mode;
+  int? _categoryId;
+  int? _tagId;
   DateTime? _dateFrom;
   DateTime? _dateTo;
   TransactionSort _sort = TransactionSort.newest;
@@ -49,6 +48,8 @@ class _TransactionFilterSheetState
     _type = filter.transactionType;
     _entityType = filter.entityType;
     _mode = filter.paymentMode;
+    _categoryId = filter.categoryId;
+    _tagId = filter.tagId;
     _dateFrom = filter.dateFrom;
     _dateTo = filter.dateTo;
     _sort = filter.sort;
@@ -95,6 +96,8 @@ class _TransactionFilterSheetState
             entityId: current.entityId,
             transactionType: _type,
             paymentMode: _mode,
+            categoryId: _categoryId,
+            tagId: _tagId,
             dateFrom: _dateFrom,
             dateTo: _dateTo,
             minAmountPaise: Money.parseToPaise(_min.text),
@@ -108,9 +111,9 @@ class _TransactionFilterSheetState
 
   void _reset() {
     final current = ref.read(transactionFilterProvider);
-    ref.read(transactionFilterProvider.notifier).set(
-      TransactionFilter(query: current.query),
-    );
+    ref
+        .read(transactionFilterProvider.notifier)
+        .set(TransactionFilter(query: current.query));
     Navigator.of(context).pop();
   }
 
@@ -168,6 +171,58 @@ class _TransactionFilterSheetState
                 ),
             ],
           ),
+          _label('Category'),
+          ref
+              .watch(categoriesProvider)
+              .when(
+                data: (items) => DropdownButtonFormField<int?>(
+                  initialValue: _categoryId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.category_outlined, size: 20),
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('All categories'),
+                    ),
+                    for (final item in items)
+                      DropdownMenuItem<int?>(
+                        value: item.id,
+                        child: Text(item.displayName),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => _categoryId = value),
+                ),
+                loading: () => const LinearProgressIndicator(minHeight: 2),
+                error: (_, _) => const Text('Could not load categories.'),
+              ),
+          _label('Tag'),
+          ref
+              .watch(tagsProvider)
+              .when(
+                data: (items) => DropdownButtonFormField<int?>(
+                  initialValue: _tagId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.sell_outlined, size: 20),
+                  ),
+                  items: [
+                    const DropdownMenuItem<int?>(
+                      value: null,
+                      child: Text('All tags'),
+                    ),
+                    for (final item in items)
+                      DropdownMenuItem<int?>(
+                        value: item.id,
+                        child: Text(item.displayName),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => _tagId = value),
+                ),
+                loading: () => const LinearProgressIndicator(minHeight: 2),
+                error: (_, _) => const Text('Could not load tags.'),
+              ),
           _label('Date range'),
           Row(
             children: [

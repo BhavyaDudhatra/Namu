@@ -97,6 +97,26 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE TABLE categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        color_value INTEGER,
+        is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        color_value INTEGER,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
       CREATE TABLE transactions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         entity_id INTEGER NOT NULL,
@@ -112,10 +132,26 @@ class AppDatabase {
         is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0, 1)),
         due_date TEXT,
         expected_return_date TEXT,
+        -- Optional organization. Deleting a category clears this reference.
+        category_id INTEGER,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities (id)
-          ON UPDATE CASCADE ON DELETE RESTRICT
+          ON UPDATE CASCADE ON DELETE RESTRICT,
+        FOREIGN KEY (category_id) REFERENCES categories (id)
+          ON UPDATE CASCADE ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE transaction_tags (
+        transaction_id INTEGER NOT NULL,
+        tag_id INTEGER NOT NULL,
+        PRIMARY KEY (transaction_id, tag_id),
+        FOREIGN KEY (transaction_id) REFERENCES transactions (id)
+          ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (tag_id) REFERENCES tags (id)
+          ON UPDATE CASCADE ON DELETE CASCADE
       )
     ''');
 
@@ -183,7 +219,9 @@ class AppDatabase {
 
     await db.execute('CREATE INDEX idx_entities_type ON entities (type)');
     await db.execute('CREATE INDEX idx_entities_name ON entities (name)');
-    await db.execute('CREATE INDEX idx_entities_archived ON entities (is_archived)');
+    await db.execute(
+      'CREATE INDEX idx_entities_archived ON entities (is_archived)',
+    );
     await db.execute(
       'CREATE INDEX idx_entities_credit_limit ON entities (credit_limit_paise)',
     );
@@ -206,14 +244,18 @@ class AppDatabase {
       'CREATE INDEX idx_transactions_expected_return_date ON transactions (expected_return_date)',
     );
     await db.execute(
+      'CREATE INDEX idx_transactions_category ON transactions (category_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_transaction_tags_tag ON transaction_tags (tag_id)',
+    );
+    await db.execute(
       'CREATE INDEX idx_attachments_transaction ON attachments (transaction_id)',
     );
     await db.execute(
       'CREATE INDEX idx_reminders_entity ON reminders (entity_id)',
     );
-    await db.execute(
-      'CREATE INDEX idx_reminders_status ON reminders (status)',
-    );
+    await db.execute('CREATE INDEX idx_reminders_status ON reminders (status)');
     await db.execute(
       'CREATE INDEX idx_alloc_recoverable ON receivable_allocations (recoverable_transaction_id)',
     );
@@ -303,6 +345,50 @@ class AppDatabase {
             'ON transactions (expected_return_date)',
           );
           break;
+        case 5:
+          // Organization is additive: uncategorized/untagged rows stay valid.
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS categories (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              color_value INTEGER,
+              is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS tags (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              color_value INTEGER,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute(
+            'ALTER TABLE transactions ADD COLUMN category_id INTEGER '
+            'REFERENCES categories (id) ON UPDATE CASCADE ON DELETE SET NULL',
+          );
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS transaction_tags (
+              transaction_id INTEGER NOT NULL,
+              tag_id INTEGER NOT NULL,
+              PRIMARY KEY (transaction_id, tag_id),
+              FOREIGN KEY (transaction_id) REFERENCES transactions (id)
+                ON UPDATE CASCADE ON DELETE CASCADE,
+              FOREIGN KEY (tag_id) REFERENCES tags (id)
+                ON UPDATE CASCADE ON DELETE CASCADE
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_transactions_category '
+            'ON transactions (category_id)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_transaction_tags_tag '
+            'ON transaction_tags (tag_id)',
+          );
+          break;
         default:
           break;
       }
@@ -310,9 +396,7 @@ class AppDatabase {
     }
   }
 
-  Future<T> transaction<T>(
-    Future<T> Function(Transaction txn) action,
-  ) async {
+  Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
     final db = await database;
     return db.transaction<T>(action);
   }
@@ -325,9 +409,12 @@ class AppDatabase {
     final db = await database;
     await db.transaction((txn) async {
       await txn.delete('receivable_allocations');
+      await txn.delete('transaction_tags');
       await txn.delete('attachments');
       await txn.delete('reminders');
       await txn.delete('transactions');
+      await txn.delete('tags');
+      await txn.delete('categories');
       await txn.delete('entities');
       await txn.delete('activity_logs');
       await txn.delete('settings');

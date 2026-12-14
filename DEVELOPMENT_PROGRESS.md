@@ -3,12 +3,40 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v5**
+- Database schema: **v6**
 - Analyzer: clean
-- Test suite: **45/45 passing**
+- Test suite: **52/52 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 2 — Phase 2A start (categories, tags, organization filters)
+
+**Implemented features**
+
+- Optional transaction categories (one per entry) and tags (many per entry).
+- Categories/tags are user-managed (create/rename/archive/delete) from Settings and from the
+  transaction form pickers; deleting a label never changes money or balances.
+- Transaction form, detail, list chips, and filter sheet support category/tag selection and filtering.
+- Transaction search now matches category and tag names in addition to existing fields.
+- Excel export/import now carries Category/Tags columns (import auto-creates missing labels).
+
+**Database migrations**
+
+- v5 → v6 is additive: `categories`, `tags`, `transaction_tags` tables; `transactions.category_id`;
+  indexes `idx_transactions_category`, `idx_transaction_tags_tag`.
+- Existing rows remain valid (uncategorized/untagged). Backup/restore now includes the new tables.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `52/52 passed` (includes new organization + v5→v6 migration/backup-restore coverage).
+
+**Commit / push**
+
+- Commit: pending (created in this batch after verification).
+- GitHub push: pending.
 
 ### Batch 1 — Phase 1.2 completion (overdue, aging, credit limits)
 

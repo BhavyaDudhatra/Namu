@@ -87,9 +87,9 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
           ),
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
             icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 6),
@@ -259,9 +259,8 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
   }
 
   Future<void> _openForm() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TransactionFormScreen()),
-    );
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const TransactionFormScreen()));
   }
 
   void _openDetail(LedgerTransaction transaction) {
@@ -282,8 +281,23 @@ class _ActiveFilters extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final chips = <Widget>[];
     final notifier = ref.read(transactionFilterProvider.notifier);
+    final categoryName = ref
+        .watch(categoriesProvider)
+        .value
+        ?.where((item) => item.id == filter.categoryId)
+        .map((item) => item.displayName)
+        .firstOrNull;
+    final tagName = ref
+        .watch(tagsProvider)
+        .value
+        ?.where((item) => item.id == filter.tagId)
+        .map((item) => item.displayName)
+        .firstOrNull;
 
-    void add(String label, TransactionFilter Function(TransactionFilter) update) {
+    void add(
+      String label,
+      TransactionFilter Function(TransactionFilter) update,
+    ) {
       chips.add(
         Padding(
           padding: const EdgeInsets.only(right: 8),
@@ -313,6 +327,15 @@ class _ActiveFilters extends ConsumerWidget {
         filter.paymentMode!.label,
         (value) => value.copyWith(paymentMode: null),
       );
+    }
+    if (filter.categoryId != null) {
+      add(
+        categoryName ?? 'Category',
+        (value) => value.copyWith(categoryId: null),
+      );
+    }
+    if (filter.tagId != null) {
+      add(tagName ?? 'Tag', (value) => value.copyWith(tagId: null));
     }
     if (filter.dateFrom != null || filter.dateTo != null) {
       add(
@@ -378,11 +401,7 @@ class _TotalsStrip extends StatelessWidget {
               icon: Icons.north_east_rounded,
             ),
           ),
-          Container(
-            width: 1,
-            height: 32,
-            color: AppColors.lineColor(context),
-          ),
+          Container(width: 1, height: 32, color: AppColors.lineColor(context)),
           const SizedBox(width: 14),
           Expanded(
             child: _StripValue(
@@ -392,27 +411,21 @@ class _TotalsStrip extends StatelessWidget {
               icon: Icons.south_west_rounded,
             ),
           ),
-          Container(
-            width: 1,
-            height: 32,
-            color: AppColors.lineColor(context),
-          ),
+          Container(width: 1, height: 32, color: AppColors.lineColor(context)),
           const SizedBox(width: 14),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'Entries',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: AppColors.muted(context),
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: AppColors.muted(context)),
               ),
               const SizedBox(height: 2),
               Text(
                 Money.count(transactions.length),
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
             ],
           ),
@@ -447,9 +460,8 @@ class _StripValue extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: AppColors.muted(context),
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: AppColors.muted(context)),
               ),
               const SizedBox(height: 2),
               FittedBox(
@@ -457,10 +469,8 @@ class _StripValue extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   Money.format(value),
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w700, color: color),
                 ),
               ),
             ],

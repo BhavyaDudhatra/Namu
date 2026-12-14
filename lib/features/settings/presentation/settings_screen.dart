@@ -19,6 +19,7 @@ import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/export_sheet.dart';
 import '../../security/presentation/pin_setup_screen.dart';
+import '../../transactions/presentation/organization_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -77,7 +78,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         subtitle: const Text(
                           'Due-date reminders scheduled on this device',
                         ),
-                        secondary: const Icon(Icons.notifications_active_outlined),
+                        secondary: const Icon(
+                          Icons.notifications_active_outlined,
+                        ),
                       ),
                       Divider(height: 1, color: AppColors.lineColor(context)),
                       ListTile(
@@ -92,6 +95,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         onTap: () => _pickReminderTime(settings),
                       ),
                     ],
+                  ),
+                ),
+                const SectionTitle(
+                  title: 'Organization',
+                  subtitle: 'Optional categories and tags for your entries',
+                ),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.category_outlined),
+                    title: const Text('Categories & tags'),
+                    subtitle: const Text(
+                      'Create labels, then select them while adding a transaction',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const OrganizationScreen(),
+                      ),
+                    ),
                   ),
                 ),
                 const SectionTitle(title: 'Security'),
@@ -226,7 +249,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<bool> _confirmManifest(Map<String, Object?> manifest) async {
     final counts = manifest['counts'];
-    final created = manifest['createdAtLocal'] as String? ??
+    final created =
+        manifest['createdAtLocal'] as String? ??
         (manifest['createdAt'] as String? ?? '');
     String countOf(String key) {
       if (counts is Map) return '${counts[key] ?? 0}';
@@ -247,27 +271,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 10),
-            _BackupCount(
-              label: 'Entities',
-              value: countOf('entities'),
-            ),
-            _BackupCount(
-              label: 'Transactions',
-              value: countOf('transactions'),
-            ),
-            _BackupCount(
-              label: 'Attachments',
-              value: countOf('attachments'),
-            ),
+            _BackupCount(label: 'Entities', value: countOf('entities')),
+            _BackupCount(label: 'Transactions', value: countOf('transactions')),
+            _BackupCount(label: 'Attachments', value: countOf('attachments')),
             _BackupCount(label: 'Reminders', value: countOf('reminders')),
             const SizedBox(height: 10),
             Text(
               'A safety backup of your current data will be saved before the '
               'restore. This cannot be undone from inside the app.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.muted(context),
-                height: 1.4,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context), height: 1.4),
             ),
           ],
         ),
@@ -308,19 +321,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(
                 'Your previous data was saved at:\n'
                 '${result.preRestoreBackupPath}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted(context),
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(context)),
               ),
             ],
             const SizedBox(height: 8),
             Text(
               'Your PIN remains unchanged because it lives in secure '
               'storage, not in the backup.',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.muted(context),
-                height: 1.4,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context), height: 1.4),
             ),
           ],
         ),
@@ -336,9 +346,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _exportExcel() async {
     final ledgers = await ref.read(allEntityLedgersProvider.future);
-    final transactions = await ref.read(
-      transactionRepositoryProvider,
-    ).query(const TransactionFilter());
+    final transactions = await ref
+        .read(transactionRepositoryProvider)
+        .query(const TransactionFilter());
     if (!mounted) return;
     final bytes = ExcelExportService.buildCompleteWorkbook(
       transactions: transactions,
@@ -368,6 +378,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final service = ExcelImportService(
         ref.read(entityRepositoryProvider),
         ref.read(transactionRepositoryProvider),
+        ref.read(organizationRepositoryProvider),
       );
       final result = await service.import(bytes);
       ref.read(dataRevisionProvider.notifier).bump();
@@ -400,9 +411,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             child: Text(
                               '· $message',
                               style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: AppColors.muted(context),
-                                  ),
+                                  ?.copyWith(color: AppColors.muted(context)),
                             ),
                           ),
                       ],
@@ -471,7 +480,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     } catch (error) {
       if (mounted) {
-        showAppSnackBar(context, 'Could not open the file picker: $error', error: true);
+        showAppSnackBar(
+          context,
+          'Could not open the file picker: $error',
+          error: true,
+        );
       }
       return null;
     }
@@ -549,16 +562,14 @@ class _ProfileCard extends ConsumerWidget {
                   name.isEmpty ? 'NAMU ledger' : name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   'Offline · stored only on this device',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.muted(context),
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.muted(context)),
                 ),
               ],
             ),
@@ -595,8 +606,7 @@ class _ProfileCard extends ConsumerWidget {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.of(context).pop(controller.text.trim()),
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
             child: const Text('Save'),
           ),
         ],
@@ -633,9 +643,8 @@ class _ThemeSelector extends ConsumerWidget {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     decoration: BoxDecoration(
                       color: settings.theme == preference
-                          ? Theme.of(context).colorScheme.primary.withValues(
-                              alpha: 0.10,
-                            )
+                          ? Theme.of(context).colorScheme.primary
+                                .withValues(alpha: 0.10)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
@@ -694,7 +703,9 @@ class _SecurityCard extends ConsumerWidget {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: Icon(
-              settings.pinEnabled ? Icons.lock_rounded : Icons.lock_open_rounded,
+              settings.pinEnabled
+                  ? Icons.lock_rounded
+                  : Icons.lock_open_rounded,
               color: settings.pinEnabled
                   ? Theme.of(context).colorScheme.primary
                   : AppColors.muted(context),
@@ -737,10 +748,7 @@ class _SecurityCard extends ConsumerWidget {
                       }
                     },
                     itemBuilder: (context) => const [
-                      PopupMenuItem(
-                        value: 'change',
-                        child: Text('Change PIN'),
-                      ),
+                      PopupMenuItem(value: 'change', child: Text('Change PIN')),
                       PopupMenuItem(
                         value: 'disable',
                         child: Text('Disable PIN'),
@@ -924,9 +932,8 @@ class _AboutCard extends StatelessWidget {
                     Text(
                       'Version ${AppConstants.appVersion} '
                       '(build ${AppConstants.appBuild})',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.muted(context),
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.muted(context)),
                     ),
                   ],
                 ),
@@ -936,18 +943,16 @@ class _AboutCard extends StatelessWidget {
           const SizedBox(height: 12),
           Text(
             AppConstants.appTagline,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.muted(context),
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.muted(context)),
           ),
           const SizedBox(height: 12),
           const Divider(height: 1),
           const SizedBox(height: 12),
           Text(
             'Privacy',
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 4),
           Text(
@@ -955,10 +960,8 @@ class _AboutCard extends StatelessWidget {
             'sync, and does not collect analytics. Your ledger, attachments '
             'and reminders live in this device\'s private app storage. '
             'Currency: INR (₹). Dates: DD-MM-YYYY.',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: AppColors.muted(context),
-              height: 1.5,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.muted(context), height: 1.5),
           ),
         ],
       ),
@@ -981,16 +984,14 @@ class _BackupCount extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.muted(context),
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context)),
             ),
           ),
           Text(
             value,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
         ],
       ),

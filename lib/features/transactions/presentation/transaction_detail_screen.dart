@@ -151,18 +151,29 @@ class _TransactionDetailScreenState
                     value: transaction.paymentMode.label,
                   ),
                   DetailRow(
+                    label: 'Category',
+                    icon: Icons.category_outlined,
+                    value: transaction.categoryLabel,
+                    valueColor: transaction.categoryColorValue == null
+                        ? null
+                        : Color(transaction.categoryColorValue!),
+                  ),
+                  DetailRow(
+                    label: 'Tags',
+                    icon: Icons.sell_outlined,
+                    value: transaction.tagsLabel,
+                  ),
+                  DetailRow(
                     label: 'Location',
                     icon: Icons.location_on_outlined,
-                    value:
-                        transaction.location?.trim().isNotEmpty == true
+                    value: transaction.location?.trim().isNotEmpty == true
                         ? transaction.location!
                         : 'Not provided',
                   ),
                   DetailRow(
                     label: 'Notes',
                     icon: Icons.notes_rounded,
-                    value:
-                        transaction.description?.trim().isNotEmpty == true
+                    value: transaction.description?.trim().isNotEmpty == true
                         ? transaction.description!
                         : 'No notes',
                   ),
@@ -176,7 +187,9 @@ class _TransactionDetailScreenState
                     DetailRow(
                       label: 'Expected return',
                       icon: Icons.event_available_outlined,
-                      value: AppDate.displayDate(transaction.expectedReturnDate!),
+                      value: AppDate.displayDate(
+                        transaction.expectedReturnDate!,
+                      ),
                     ),
                   DetailRow(
                     label: 'Recorded',
@@ -205,11 +218,13 @@ class _TransactionDetailScreenState
             if (transaction.isSend && transaction.isRecoverable) ...[
               const SectionTitle(
                 title: 'Repayment settlement',
-                subtitle: 'Partial repayments linked to this recoverable payment',
+                subtitle:
+                    'Partial repayments linked to this recoverable payment',
               ),
               AsyncView<SettlementSummary>(
                 value: ref.watch(settlementSummaryProvider(transaction.id)),
-                onRetry: () => ref.invalidate(settlementSummaryProvider(transaction.id)),
+                onRetry: () =>
+                    ref.invalidate(settlementSummaryProvider(transaction.id)),
                 data: (summary) => _SettlementCard(
                   summary: summary,
                   onDeleteAllocation: (id) => _deleteAllocation(id),
@@ -219,11 +234,20 @@ class _TransactionDetailScreenState
             if (!transaction.isSend) ...[
               const SectionTitle(
                 title: 'Repayment allocation',
-                subtitle: 'Link this money received to an outstanding loan/advance',
+                subtitle:
+                    'Link this money received to an outstanding loan/advance',
               ),
-              AsyncView<({int receivedPaise, int allocatedPaise, int unallocatedPaise, List<ReceivableAllocation> allocations})>(
+              AsyncView<
+                ({
+                  int receivedPaise,
+                  int allocatedPaise,
+                  int unallocatedPaise,
+                  List<ReceivableAllocation> allocations,
+                })
+              >(
                 value: ref.watch(receiveSettlementProvider(transaction.id)),
-                onRetry: () => ref.invalidate(receiveSettlementProvider(transaction.id)),
+                onRetry: () =>
+                    ref.invalidate(receiveSettlementProvider(transaction.id)),
                 data: (summary) => _ReceiveSettlementCard(
                   transaction: transaction,
                   summary: summary,
@@ -268,10 +292,8 @@ class _TransactionDetailScreenState
               'Deleting an entry recalculates the entity balance immediately. '
               'The audit log keeps a record of the change.',
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.muted(context),
-                fontSize: 10.5,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context), fontSize: 10.5),
             ),
           ],
         ),
@@ -290,13 +312,21 @@ class _TransactionDetailScreenState
     );
     if (!confirmed) return;
     try {
-      await ref.read(settlementRepositoryProvider).deleteAllocation(allocationId);
+      await ref
+          .read(settlementRepositoryProvider)
+          .deleteAllocation(allocationId);
       ref.read(dataRevisionProvider.notifier).bump();
       ref.invalidate(settlementSummaryProvider(widget.transactionId));
       ref.invalidate(receiveSettlementProvider(widget.transactionId));
       if (mounted) showAppSnackBar(context, 'Repayment link removed.');
     } catch (error) {
-      if (mounted) showAppSnackBar(context, 'Could not remove link: ${error.toString()}', error: true);
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          'Could not remove link: ${error.toString()}',
+          error: true,
+        );
+      }
     }
   }
 
@@ -304,7 +334,8 @@ class _TransactionDetailScreenState
     final confirmed = await showConfirmDialog(
       context,
       title: 'Allocate using FIFO?',
-      message: 'The received amount will be linked to the oldest outstanding '
+      message:
+          'The received amount will be linked to the oldest outstanding '
           'recoverable payments for ${receive.entityName}, up to the available amount.',
       confirmLabel: 'Allocate',
       icon: Icons.account_tree_outlined,
@@ -319,30 +350,55 @@ class _TransactionDetailScreenState
       if (mounted) {
         showAppSnackBar(
           context,
-          ids.isEmpty ? 'No outstanding recoverable payments to allocate.' : 'FIFO allocation saved (${ids.length} link${ids.length == 1 ? '' : 's'}).',
+          ids.isEmpty
+              ? 'No outstanding recoverable payments to allocate.'
+              : 'FIFO allocation saved (${ids.length} link${ids.length == 1 ? '' : 's'}).',
         );
       }
     } catch (error) {
-      if (mounted) showAppSnackBar(context, 'Could not allocate: ${error.toString()}', error: true);
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          'Could not allocate: ${error.toString()}',
+          error: true,
+        );
+      }
     }
   }
 
   Future<void> _openManualAllocation(
     LedgerTransaction receive,
-    ({int receivedPaise, int allocatedPaise, int unallocatedPaise, List<ReceivableAllocation> allocations}) summary,
+    ({
+      int receivedPaise,
+      int allocatedPaise,
+      int unallocatedPaise,
+      List<ReceivableAllocation> allocations,
+    })
+    summary,
   ) async {
-    final targets = await ref.read(outstandingRecoverableSendsProvider(receive.entityId).future);
+    final targets = await ref.read(
+      outstandingRecoverableSendsProvider(receive.entityId).future,
+    );
     if (!mounted) return;
     if (targets.isEmpty) {
-      if (mounted) showAppSnackBar(context, 'No outstanding recoverable payments for this entity.', error: true);
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          'No outstanding recoverable payments for this entity.',
+          error: true,
+        );
+      }
       return;
     }
     int selectedId = (targets.first['id'] as num).toInt();
-    int selectedRemaining = (targets.first['remaining_paise'] as num?)?.toInt() ?? 0;
+    int selectedRemaining =
+        (targets.first['remaining_paise'] as num?)?.toInt() ?? 0;
     int maxForSelected() => summary.unallocatedPaise < selectedRemaining
         ? summary.unallocatedPaise
         : selectedRemaining;
-    final amountController = TextEditingController(text: Money.toInput(maxForSelected()));
+    final amountController = TextEditingController(
+      text: Money.toInput(maxForSelected()),
+    );
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -352,41 +408,64 @@ class _TransactionDetailScreenState
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('Receive: ${Money.format(summary.receivedPaise)}'),
-              Text('Available to allocate: ${Money.format(summary.unallocatedPaise)}'),
+              Text(
+                'Available to allocate: ${Money.format(summary.unallocatedPaise)}',
+              ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
                 initialValue: selectedId,
                 items: targets.map((row) {
                   final id = (row['id'] as num).toInt();
-                  final remaining = (row['remaining_paise'] as num?)?.toInt() ?? 0;
-                  final desc = row['description'] as String? ?? 'Recoverable payment';
+                  final remaining =
+                      (row['remaining_paise'] as num?)?.toInt() ?? 0;
+                  final desc =
+                      row['description'] as String? ?? 'Recoverable payment';
                   return DropdownMenuItem<int>(
                     value: id,
-                    child: Text('TX #$id — ${Money.format(remaining)} due — $desc'),
+                    child: Text(
+                      'TX #$id — ${Money.format(remaining)} due — $desc',
+                    ),
                   );
                 }).toList(),
                 onChanged: (value) {
                   if (value == null) return;
                   setStateDialog(() {
                     selectedId = value;
-                    final row = targets.firstWhere((r) => (r['id'] as num).toInt() == value);
-                    selectedRemaining = (row['remaining_paise'] as num?)?.toInt() ?? 0;
+                    final row = targets.firstWhere(
+                      (r) => (r['id'] as num).toInt() == value,
+                    );
+                    selectedRemaining =
+                        (row['remaining_paise'] as num?)?.toInt() ?? 0;
                     amountController.text = Money.toInput(maxForSelected());
                   });
                 },
-                decoration: const InputDecoration(labelText: 'Outstanding payment', border: OutlineInputBorder()),
+                decoration: const InputDecoration(
+                  labelText: 'Outstanding payment',
+                  border: OutlineInputBorder(),
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Amount to link', border: OutlineInputBorder()),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Amount to link',
+                  border: OutlineInputBorder(),
+                ),
               ),
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Link')),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Link'),
+            ),
           ],
         ),
       ),
@@ -394,11 +473,15 @@ class _TransactionDetailScreenState
     if (saved != true) return;
     final amount = Money.parseToPaise(amountController.text);
     if (amount == null || amount <= 0) {
-      if (mounted) showAppSnackBar(context, 'Enter a valid amount.', error: true);
+      if (mounted) {
+        showAppSnackBar(context, 'Enter a valid amount.', error: true);
+      }
       return;
     }
     try {
-      await ref.read(settlementRepositoryProvider).allocate(
+      await ref
+          .read(settlementRepositoryProvider)
+          .allocate(
             recoverableTransactionId: selectedId,
             receiveTransactionId: receive.id,
             amountPaise: amount,
@@ -407,7 +490,13 @@ class _TransactionDetailScreenState
       ref.invalidate(receiveSettlementProvider(receive.id));
       if (mounted) showAppSnackBar(context, 'Repayment linked.');
     } catch (error) {
-      if (mounted) showAppSnackBar(context, 'Could not link: ${error.toString()}', error: true);
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          'Could not link: ${error.toString()}',
+          error: true,
+        );
+      }
     }
   }
 
@@ -457,7 +546,10 @@ class _TransactionDetailScreenState
 }
 
 class _SettlementCard extends StatelessWidget {
-  const _SettlementCard({required this.summary, required this.onDeleteAllocation});
+  const _SettlementCard({
+    required this.summary,
+    required this.onDeleteAllocation,
+  });
 
   final SettlementSummary summary;
   final ValueChanged<int> onDeleteAllocation;
@@ -472,7 +564,11 @@ class _SettlementCard extends StatelessWidget {
             children: [
               const Icon(Icons.trending_down_rounded, size: 18),
               const SizedBox(width: 8),
-              Text('Settlement progress', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              Text(
+                'Settlement progress',
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -482,19 +578,51 @@ class _SettlementCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
           ),
           const SizedBox(height: 10),
-          DetailRow(label: 'Original amount', icon: Icons.currency_rupee_rounded, value: Money.format(summary.originalPaise)),
-          DetailRow(label: 'Total returned', icon: Icons.south_west_rounded, value: Money.format(summary.allocatedPaise), valueColor: AppColors.positive(context)),
-          DetailRow(label: 'Remaining due', icon: Icons.schedule_rounded, value: Money.format(summary.remainingPaise), valueColor: summary.isSettled ? AppColors.positive(context) : AppColors.negative(context)),
+          DetailRow(
+            label: 'Original amount',
+            icon: Icons.currency_rupee_rounded,
+            value: Money.format(summary.originalPaise),
+          ),
+          DetailRow(
+            label: 'Total returned',
+            icon: Icons.south_west_rounded,
+            value: Money.format(summary.allocatedPaise),
+            valueColor: AppColors.positive(context),
+          ),
+          DetailRow(
+            label: 'Remaining due',
+            icon: Icons.schedule_rounded,
+            value: Money.format(summary.remainingPaise),
+            valueColor: summary.isSettled
+                ? AppColors.positive(context)
+                : AppColors.negative(context),
+          ),
           if (summary.allocations.isNotEmpty) ...[
             const Divider(height: 22),
-            Text('Repayment history', style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              'Repayment history',
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
             for (final allocation in summary.allocations)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(radius: 18, child: Icon(Icons.south_west_rounded, size: 16)),
-                title: Text(Money.format(allocation.allocatedAmountPaise), style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text('Receive TX #${allocation.receiveTransactionId} • ${AppDate.displayDate(allocation.createdAt)}'),
-                trailing: IconButton(tooltip: 'Remove link', onPressed: () => onDeleteAllocation(allocation.id!), icon: const Icon(Icons.link_off_rounded, size: 18)),
+                leading: CircleAvatar(
+                  radius: 18,
+                  child: Icon(Icons.south_west_rounded, size: 16),
+                ),
+                title: Text(
+                  Money.format(allocation.allocatedAmountPaise),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  'Receive TX #${allocation.receiveTransactionId} • ${AppDate.displayDate(allocation.createdAt)}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Remove link',
+                  onPressed: () => onDeleteAllocation(allocation.id!),
+                  icon: const Icon(Icons.link_off_rounded, size: 18),
+                ),
               ),
           ],
         ],
@@ -531,9 +659,21 @@ class _ReceiveSettlementCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          DetailRow(label: 'Amount received', icon: Icons.south_west_rounded, value: Money.format(summary.receivedPaise)),
-          DetailRow(label: 'Allocated as repayment', icon: Icons.link_rounded, value: Money.format(summary.allocatedPaise)),
-          DetailRow(label: 'Unallocated (general receipt)', icon: Icons.account_balance_wallet_outlined, value: Money.format(summary.unallocatedPaise)),
+          DetailRow(
+            label: 'Amount received',
+            icon: Icons.south_west_rounded,
+            value: Money.format(summary.receivedPaise),
+          ),
+          DetailRow(
+            label: 'Allocated as repayment',
+            icon: Icons.link_rounded,
+            value: Money.format(summary.allocatedPaise),
+          ),
+          DetailRow(
+            label: 'Unallocated (general receipt)',
+            icon: Icons.account_balance_wallet_outlined,
+            value: Money.format(summary.unallocatedPaise),
+          ),
           if (summary.unallocatedPaise > 0) ...[
             const SizedBox(height: 10),
             Row(
@@ -558,14 +698,30 @@ class _ReceiveSettlementCard extends StatelessWidget {
           ],
           if (summary.allocations.isNotEmpty) ...[
             const Divider(height: 22),
-            Text('Linked to', style: Theme.of(context).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              'Linked to',
+              style: Theme.of(context).textTheme.labelLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
             for (final allocation in summary.allocations)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(radius: 18, child: Icon(Icons.reply_rounded, size: 16)),
-                title: Text(Money.format(allocation.allocatedAmountPaise), style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text('Recoverable Send TX #${allocation.recoverableTransactionId}'),
-                trailing: IconButton(tooltip: 'Remove link', onPressed: () => onDeleteAllocation(allocation.id!), icon: const Icon(Icons.link_off_rounded, size: 18)),
+                leading: CircleAvatar(
+                  radius: 18,
+                  child: Icon(Icons.reply_rounded, size: 16),
+                ),
+                title: Text(
+                  Money.format(allocation.allocatedAmountPaise),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  'Recoverable Send TX #${allocation.recoverableTransactionId}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Remove link',
+                  onPressed: () => onDeleteAllocation(allocation.id!),
+                  icon: const Icon(Icons.link_off_rounded, size: 18),
+                ),
               ),
           ],
         ],
@@ -699,16 +855,14 @@ class _EntityCard extends StatelessWidget {
                   transaction.entityName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '${transaction.entityType.label} · View full ledger',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.muted(context),
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.muted(context)),
                 ),
               ],
             ),
@@ -783,7 +937,11 @@ class _AttachmentsSection extends StatelessWidget {
     final file = File(attachment.filePath);
     if (!await file.exists()) {
       if (context.mounted) {
-        showAppSnackBar(context, 'This file is no longer available.', error: true);
+        showAppSnackBar(
+          context,
+          'This file is no longer available.',
+          error: true,
+        );
       }
       return;
     }
@@ -799,9 +957,7 @@ class _AttachmentsSection extends StatelessWidget {
       context: context,
       builder: (context) => Dialog(
         clipBehavior: Clip.antiAlias,
-        child: InteractiveViewer(
-          child: Image.file(file, fit: BoxFit.contain),
-        ),
+        child: InteractiveViewer(child: Image.file(file, fit: BoxFit.contain)),
       ),
     );
   }
@@ -818,7 +974,10 @@ class _AttachmentThumb extends StatelessWidget {
     if (!file.existsSync()) {
       return Container(
         color: AppColors.muted(context).withValues(alpha: 0.10),
-        child: Icon(Icons.broken_image_outlined, color: AppColors.muted(context)),
+        child: Icon(
+          Icons.broken_image_outlined,
+          color: AppColors.muted(context),
+        ),
       );
     }
     return Image.file(file, fit: BoxFit.cover);

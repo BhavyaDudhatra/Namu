@@ -141,6 +141,8 @@ class ExcelExportService {
       'Description',
       'Location',
       'Will Get Back',
+      'Category',
+      'Tags',
     ];
     sheet.appendRow(headers.map(TextCellValue.new).toList());
     _styleHeader(sheet, 0, headers.length);
@@ -157,26 +159,23 @@ class ExcelExportService {
         TextCellValue(transaction.time),
         TextCellValue(transaction.description ?? ''),
         TextCellValue(transaction.location ?? ''),
-        TextCellValue(transaction.isSend ? (transaction.isRecoverable ? 'Yes' : 'No') : 'Yes'),
+        TextCellValue(
+          transaction.isSend
+              ? (transaction.isRecoverable ? 'Yes' : 'No')
+              : 'Yes',
+        ),
+        TextCellValue(transaction.categoryLabel),
+        TextCellValue(transaction.tags.isEmpty ? '' : transaction.tagsLabel),
       ]);
       final rowIndex = sheet.maxRows - 1;
       sheet
           .cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: rowIndex))
-          .cellStyle = CellStyle(numberFormat: NumFormat.standard_2);
+          .cellStyle = CellStyle(
+        numberFormat: NumFormat.standard_2,
+      );
     }
 
-    _widths(sheet, [
-      18,
-      26,
-      12,
-      16,
-      16,
-      18,
-      14,
-      10,
-      38,
-      24,
-    ]);
+    _widths(sheet, [18, 26, 12, 16, 16, 18, 14, 10, 38, 24, 11, 16, 26]);
   }
 
   static void _ledgerSheet(
@@ -227,7 +226,9 @@ class ExcelExportService {
                 rowIndex: rowIndex,
               ),
             )
-            .cellStyle = CellStyle(numberFormat: NumFormat.standard_2);
+            .cellStyle = CellStyle(
+          numberFormat: NumFormat.standard_2,
+        );
       }
     }
     _widths(sheet, [10, 28, 16, 28, 18, 14, 16, 18, 18, 12, 14, 10]);
@@ -277,7 +278,9 @@ class ExcelExportService {
                 rowIndex: rowIndex,
               ),
             )
-            .cellStyle = CellStyle(numberFormat: NumFormat.standard_2);
+            .cellStyle = CellStyle(
+          numberFormat: NumFormat.standard_2,
+        );
       }
     }
     _widths(sheet, [28, 12, 16, 14, 18, 16, 18, 14, 10]);
@@ -291,8 +294,14 @@ class ExcelExportService {
     sheet.appendRow([TextCellValue('Generated'), TextCellValue(_nowLabel())]);
     sheet.appendRow([TextCellValue('Name'), TextCellValue(entity.displayName)]);
     sheet.appendRow([TextCellValue('Type'), TextCellValue(entity.type.label)]);
-    sheet.appendRow([TextCellValue('Phone'), TextCellValue(entity.phone ?? '')]);
-    sheet.appendRow([TextCellValue('Email'), TextCellValue(entity.email ?? '')]);
+    sheet.appendRow([
+      TextCellValue('Phone'),
+      TextCellValue(entity.phone ?? ''),
+    ]);
+    sheet.appendRow([
+      TextCellValue('Email'),
+      TextCellValue(entity.email ?? ''),
+    ]);
     sheet.appendRow([
       TextCellValue('Address'),
       TextCellValue(entity.address ?? ''),
@@ -333,11 +342,13 @@ class ExcelExportService {
     ReportData? report,
   }) {
     final sheet = excel['Financial Summary'];
-    final sent = report?.totalSentPaise ??
+    final sent =
+        report?.totalSentPaise ??
         transactions
             .where((t) => t.isSend)
             .fold<int>(0, (sum, t) => sum + t.amountPaise);
-    final received = report?.totalReceivedPaise ??
+    final received =
+        report?.totalReceivedPaise ??
         transactions
             .where((t) => !t.isSend)
             .fold<int>(0, (sum, t) => sum + t.amountPaise);
@@ -365,7 +376,10 @@ class ExcelExportService {
       ],
       [TextCellValue('Total sent'), DoubleCellValue(sent / 100)],
       [TextCellValue('Total received'), DoubleCellValue(received / 100)],
-      [TextCellValue('Net (sent − received)'), DoubleCellValue((sent - received) / 100)],
+      [
+        TextCellValue('Net (sent − received)'),
+        DoubleCellValue((sent - received) / 100),
+      ],
       [
         TextCellValue('Transactions'),
         IntCellValue(report?.transactionCount ?? transactions.length),
@@ -389,7 +403,9 @@ class ExcelExportService {
       if (value is DoubleCellValue) {
         sheet
             .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: i))
-            .cellStyle = CellStyle(numberFormat: NumFormat.standard_2);
+            .cellStyle = CellStyle(
+          numberFormat: NumFormat.standard_2,
+        );
       }
     }
     _widths(sheet, [30, 44]);
@@ -401,10 +417,7 @@ class ExcelExportService {
     for (var column = 0; column < columns; column++) {
       sheet
           .cell(
-            CellIndex.indexByColumnRow(
-              columnIndex: column,
-              rowIndex: rowIndex,
-            ),
+            CellIndex.indexByColumnRow(columnIndex: column, rowIndex: rowIndex),
           )
           .cellStyle = CellStyle(
         bold: true,

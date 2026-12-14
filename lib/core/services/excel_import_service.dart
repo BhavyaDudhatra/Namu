@@ -6,6 +6,7 @@ import '../../shared/models/filters.dart';
 import '../../shared/models/ledger_entity.dart';
 import '../../shared/models/ledger_transaction.dart';
 import '../../features/entities/data/entity_repository.dart';
+import '../../features/transactions/data/organization_repository.dart';
 import '../../features/transactions/data/transaction_repository.dart';
 import '../utils/app_date.dart';
 import '../utils/money.dart';
@@ -36,10 +37,11 @@ class ExcelImportResult {
 /// (same entity, type, amount, date, time, description, location) are skipped
 /// so importing the same file twice is safe.
 class ExcelImportService {
-  ExcelImportService(this._entities, this._transactions);
+  ExcelImportService(this._entities, this._transactions, [this._organization]);
 
   final EntityRepository _entities;
   final TransactionRepository _transactions;
+  final OrganizationRepository? _organization;
 
   Future<ExcelImportResult> import(Uint8List bytes) async {
     final Excel excel;
@@ -56,9 +58,7 @@ class ExcelImportService {
       );
     }
 
-    final rows = sheet.rows
-        .map((row) => row.map(_cellText).toList())
-        .toList();
+    final rows = sheet.rows.map((row) => row.map(_cellText).toList()).toList();
     final headerInfo = _findHeader(rows);
     if (headerInfo == null) {
       throw const FormatException(
@@ -70,9 +70,7 @@ class ExcelImportService {
     final required = ['entity name', 'transaction type', 'amount'];
     for (final column in required) {
       if (!map.containsKey(column)) {
-        throw FormatException(
-          'The workbook is missing the "$column" column.',
-        );
+        throw FormatException('The workbook is missing the "$column" column.');
       }
     }
     if (!map.containsKey('date')) {
@@ -96,20 +94,21 @@ class ExcelImportService {
           messages.add('Row $rowNumber: entity name is empty.');
           continue;
         }
-        final entityType = _parseEntityType(
-          _value(row, map['entity type']),
-        );
+        final entityType = _parseEntityType(_value(row, map['entity type']));
         final transactionType = _parseTransactionType(
           _value(row, map['transaction type']),
         );
 
-        final recoverableRaw = _value(row, map['will get back']).trim().toLowerCase();
+        final recoverableRaw = _value(
+          row,
+          map['will get back'],
+        ).trim().toLowerCase();
         final isRecoverable = recoverableRaw.isEmpty
             ? true
             : !(recoverableRaw == 'no' ||
-                recoverableRaw == 'false' ||
-                recoverableRaw == '0' ||
-                recoverableRaw == 'n');
+                  recoverableRaw == 'false' ||
+                  recoverableRaw == '0' ||
+                  recoverableRaw == 'n');
         final amountPaise = _parseAmount(_value(row, map['amount']));
         if (amountPaise == null || amountPaise <= 0) {
           failed++;
@@ -132,10 +131,20 @@ class ExcelImportService {
         final description = _value(row, map['description']).trim();
         final location = _value(row, map['location']).trim();
 
-        var ledger = await _entities.findByNameAndType(
-          entityName,
-          entityType,
-        );
+        int? categoryId;
+        final categoryName = _value(row, map['category']).trim();
+        if (categoryName.isNotEmpty && categoryName != 'Uncategorized') {
+          categoryId = await _organization?.findOrCreateCategory(categoryName);
+        }
+        final tagIds = <int>[];
+        for (final tagName in _value(row, map['tags']).split(',')) {
+          final clean = tagName.trim();
+          if (clean.isEmpty || clean == 'No tags') continue;
+          final id = await _organization?.findOrCreateTag(clean);
+          if (id != null) tagIds.add(id);
+        }
+
+        var ledger = await _entities.findByNameAndType(entityName, entityType);
         if (ledger == null) {
           final now = DateTime.now();
           final id = await _entities.create(
@@ -169,7 +178,8 @@ class ExcelImportService {
           location,
         ].join('|');
 
-        final existing = importedKeys[entityId] ?? await _existingKeys(entityId);
+        final existing =
+            importedKeys[entityId] ?? await _existingKeys(entityId);
         importedKeys[entityId] = existing;
         if (existing.contains(key)) {
           duplicates++;
@@ -186,6 +196,8 @@ class ExcelImportService {
           description: description.isEmpty ? null : description,
           location: location.isEmpty ? null : location,
           isRecoverable: isRecoverable,
+          categoryId: categoryId,
+          tagIds: tagIds,
         );
         existing.add(key);
         imported++;
@@ -220,7 +232,11 @@ class ExcelImportService {
   }
 
   _HeaderInfo? _findHeader(List<List<String>> rows) {
-    for (var rowIndex = 0; rowIndex < rows.length && rowIndex < 12; rowIndex++) {
+    for (
+      var rowIndex = 0;
+      rowIndex < rows.length && rowIndex < 12;
+      rowIndex++
+    ) {
       final row = rows[rowIndex];
       final columns = <String, int>{};
       for (var column = 0; column < row.length; column++) {
@@ -348,9 +364,8 @@ class ExcelImportService {
     if (text.isEmpty) return null;
     final iso = AppDate.parseIsoDate(text);
     if (iso != null) return iso;
-    final match = RegExp(
-      r'^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$',
-    ).firstMatch(text);
+    final match = RegExp(r'^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$')
+        .firstMatch(text);
     if (match != null) {
       final day = int.tryParse(match.group(1)!);
       final month = int.tryParse(match.group(2)!);
@@ -369,9 +384,8 @@ class ExcelImportService {
   static String? _parseTime(String value) {
     final text = value.trim();
     if (text.isEmpty) return '00:00';
-    final match = RegExp(
-      r'^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?$',
-    ).firstMatch(text);
+    final match = RegExp(r'^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?$')
+        .firstMatch(text);
     if (match == null) return null;
     var hour = int.tryParse(match.group(1)!);
     final minute = int.tryParse(match.group(2)!);

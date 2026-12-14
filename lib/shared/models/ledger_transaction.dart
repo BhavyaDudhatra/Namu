@@ -1,5 +1,6 @@
 import '../../core/utils/app_date.dart';
 import 'enums.dart';
+import 'organization.dart';
 
 /// A single send / receive record, joined with basic entity information for
 /// display. Financial totals are always derived from these rows in the
@@ -20,6 +21,10 @@ class LedgerTransaction {
     this.isRecoverable = true,
     this.dueDate,
     this.expectedReturnDate,
+    this.categoryId,
+    this.categoryName,
+    this.categoryColorValue,
+    this.tags = const [],
     required this.createdAt,
     required this.updatedAt,
     this.attachments = const [],
@@ -38,13 +43,22 @@ class LedgerTransaction {
   final String time;
   final String? description;
   final String? location;
+
   /// For "send": whether this money is expected back. Gifts/expenses are false.
   /// For "receive" this is always true (does not apply).
   final bool isRecoverable;
+
   /// Optional due date for recoverable money you expect back.
   final DateTime? dueDate;
+
   /// Optional expected return/promise date.
   final DateTime? expectedReturnDate;
+
+  /// Optional organization labels. They never affect any balance.
+  final int? categoryId;
+  final String? categoryName;
+  final int? categoryColorValue;
+  final List<TransactionTag> tags;
   final DateTime createdAt;
   final DateTime updatedAt;
   final List<TransactionAttachment> attachments;
@@ -66,6 +80,15 @@ class LedgerTransaction {
   String get dateLabel => AppDate.displayDate(date);
 
   String get reference => 'TXN-${id.toString().padLeft(6, '0')}';
+
+  String get categoryLabel => categoryName?.trim().isNotEmpty == true
+      ? categoryName!.trim()
+      : 'Uncategorized';
+
+  String get tagsLabel {
+    if (tags.isEmpty) return 'No tags';
+    return tags.map((tag) => tag.displayName).join(', ');
+  }
 
   DateTime get occurredAt => DateTime(
     date.year,
@@ -91,6 +114,10 @@ class LedgerTransaction {
       isRecoverable: isRecoverable,
       dueDate: dueDate,
       expectedReturnDate: expectedReturnDate,
+      categoryId: categoryId,
+      categoryName: categoryName,
+      categoryColorValue: categoryColorValue,
+      tags: tags,
       createdAt: createdAt,
       updatedAt: updatedAt,
       attachments: attachments ?? this.attachments,
@@ -100,6 +127,7 @@ class LedgerTransaction {
   factory LedgerTransaction.fromJoinedMap(
     Map<String, Object?> map, {
     List<TransactionAttachment> attachments = const [],
+    List<TransactionTag> tags = const [],
   }) {
     return LedgerTransaction(
       id: map['id'] as int,
@@ -116,6 +144,10 @@ class LedgerTransaction {
       isRecoverable: ((map['is_recoverable'] as num?)?.toInt() ?? 1) == 1,
       dueDate: AppDate.parseIsoDate(map['due_date']),
       expectedReturnDate: AppDate.parseIsoDate(map['expected_return_date']),
+      categoryId: (map['category_id'] as num?)?.toInt(),
+      categoryName: map['category_name'] as String?,
+      categoryColorValue: (map['category_color_value'] as num?)?.toInt(),
+      tags: tags,
       createdAt:
           DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??
           DateTime.now(),

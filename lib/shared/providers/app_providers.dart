@@ -13,6 +13,7 @@ import '../../features/reports/data/overdue_repository.dart';
 import '../../features/reports/data/report_repository.dart';
 import '../../features/settings/data/settings_repository.dart';
 import '../../features/transactions/data/transaction_repository.dart';
+import '../../features/transactions/data/organization_repository.dart';
 import '../../features/transactions/data/settlement_repository.dart';
 import '../models/receivable_allocation.dart';
 import '../models/settlement_summary.dart';
@@ -22,6 +23,7 @@ import '../models/filters.dart';
 import '../models/ledger_entity.dart';
 import '../models/ledger_transaction.dart';
 import '../models/overdue.dart';
+import '../models/organization.dart';
 import '../models/payment_reminder.dart';
 import '../models/report_data.dart';
 
@@ -52,6 +54,13 @@ final entityRepositoryProvider = Provider<EntityRepository>(
 
 final transactionRepositoryProvider = Provider<TransactionRepository>(
   (ref) => TransactionRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(activityLogRepositoryProvider),
+  ),
+);
+
+final organizationRepositoryProvider = Provider<OrganizationRepository>(
+  (ref) => OrganizationRepository(
     ref.watch(appDatabaseProvider),
     ref.watch(activityLogRepositoryProvider),
   ),
@@ -116,9 +125,10 @@ class DataRevisionNotifier extends Notifier<int> {
 // Settings + lock
 // --------------------------------------------------------------------------
 
-final appSettingsProvider = AsyncNotifierProvider<AppSettingsNotifier, AppSettings>(
-  AppSettingsNotifier.new,
-);
+final appSettingsProvider =
+    AsyncNotifierProvider<AppSettingsNotifier, AppSettings>(
+      AppSettingsNotifier.new,
+    );
 
 class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
   @override
@@ -154,9 +164,7 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     final current = _current;
     if (current == null) return;
     state = AsyncData(current.copyWith(theme: preference));
-    await ref
-        .read(settingsRepositoryProvider)
-        .setThemeMode(preference.name);
+    await ref.read(settingsRepositoryProvider).setThemeMode(preference.name);
   }
 
   Future<void> setNotificationsEnabled(bool enabled) async {
@@ -164,9 +172,7 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     if (current == null) return;
     NotificationService.instance.enabled = enabled;
     state = AsyncData(current.copyWith(notificationsEnabled: enabled));
-    await ref
-        .read(settingsRepositoryProvider)
-        .setNotificationsEnabled(enabled);
+    await ref.read(settingsRepositoryProvider).setNotificationsEnabled(enabled);
     if (enabled) {
       await NotificationService.instance.requestPermission();
       final next = _current;
@@ -314,8 +320,8 @@ final overdueSummaryProvider = FutureProvider<OverdueSummary>((ref) async {
 
 final overdueFilterProvider =
     NotifierProvider<OverdueFilterNotifier, OverdueFilter>(
-  OverdueFilterNotifier.new,
-);
+      OverdueFilterNotifier.new,
+    );
 
 class OverdueFilterNotifier extends Notifier<OverdueFilter> {
   @override
@@ -336,17 +342,18 @@ final overdueReportProvider = FutureProvider<OverdueReport>((ref) async {
   return ref.watch(overdueRepositoryProvider).build(filter: filter);
 });
 
-final entityOverdueProvider =
-    FutureProvider.family<EntityOverdueSummary?, int>((ref, entityId) async {
-      ref.watch(dataRevisionProvider);
-      final summary = await ref.watch(overdueRepositoryProvider).summary(
-        entityId: entityId,
-      );
-      for (final entity in summary.entities) {
-        if (entity.entityId == entityId) return entity;
-      }
-      return null;
-    });
+final entityOverdueProvider = FutureProvider.family<EntityOverdueSummary?, int>(
+  (ref, entityId) async {
+    ref.watch(dataRevisionProvider);
+    final summary = await ref
+        .watch(overdueRepositoryProvider)
+        .summary(entityId: entityId);
+    for (final entity in summary.entities) {
+      if (entity.entityId == entityId) return entity;
+    }
+    return null;
+  },
+);
 
 // --------------------------------------------------------------------------
 // Entities
@@ -376,7 +383,10 @@ class EntityListArgs {
 }
 
 final entityListProvider =
-    FutureProvider.family<List<EntityLedger>, EntityListArgs>((ref, args) async {
+    FutureProvider.family<List<EntityLedger>, EntityListArgs>((
+      ref,
+      args,
+    ) async {
       ref.watch(dataRevisionProvider);
       return ref
           .watch(entityRepositoryProvider)
@@ -413,14 +423,33 @@ final entityTransactionsProvider =
 final entityRemindersProvider =
     FutureProvider.family<List<ReminderWithEntity>, int>((ref, entityId) async {
       ref.watch(dataRevisionProvider);
-      return ref
-          .watch(reminderRepositoryProvider)
-          .getAll(entityId: entityId);
+      return ref.watch(reminderRepositoryProvider).getAll(entityId: entityId);
     });
 
 // --------------------------------------------------------------------------
 // Transactions
 // --------------------------------------------------------------------------
+
+final categoriesProvider = FutureProvider<List<TransactionCategory>>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(organizationRepositoryProvider).categories();
+});
+
+final activeCategoriesProvider = FutureProvider<List<TransactionCategory>>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  return ref
+      .watch(organizationRepositoryProvider)
+      .categories(includeArchived: false);
+});
+
+final tagsProvider = FutureProvider<List<TransactionTag>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(organizationRepositoryProvider).tags();
+});
 
 final transactionFilterProvider =
     NotifierProvider<TransactionFilterNotifier, TransactionFilter>(
@@ -458,29 +487,50 @@ final transactionProvider = FutureProvider.family<LedgerTransaction?, int>((
   return ref.watch(transactionRepositoryProvider).getById(id);
 });
 
-final settlementSummaryProvider = FutureProvider.family<SettlementSummary, int>((ref, recoverableSendId) async {
-  ref.watch(dataRevisionProvider);
-  return ref.watch(settlementRepositoryProvider).summaryForRecoverable(recoverableSendId);
-});
+final settlementSummaryProvider = FutureProvider.family<SettlementSummary, int>(
+  (ref, recoverableSendId) async {
+    ref.watch(dataRevisionProvider);
+    return ref
+        .watch(settlementRepositoryProvider)
+        .summaryForRecoverable(recoverableSendId);
+  },
+);
 
-final receiveSettlementProvider = FutureProvider.family<({int receivedPaise, int allocatedPaise, int unallocatedPaise, List<ReceivableAllocation> allocations}), int>((ref, receiveId) async {
-  ref.watch(dataRevisionProvider);
-  return ref.watch(settlementRepositoryProvider).summaryForReceive(receiveId);
-});
+final receiveSettlementProvider =
+    FutureProvider.family<
+      ({
+        int receivedPaise,
+        int allocatedPaise,
+        int unallocatedPaise,
+        List<ReceivableAllocation> allocations,
+      }),
+      int
+    >((ref, receiveId) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(settlementRepositoryProvider)
+          .summaryForReceive(receiveId);
+    });
 
-final outstandingRecoverableSendsProvider = FutureProvider.family<List<Map<String, Object?>>, int>((ref, entityId) async {
-  ref.watch(dataRevisionProvider);
-  return ref.watch(settlementRepositoryProvider).outstandingRecoverableSends(entityId);
-});
-
+final outstandingRecoverableSendsProvider =
+    FutureProvider.family<List<Map<String, Object?>>, int>((
+      ref,
+      entityId,
+    ) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(settlementRepositoryProvider)
+          .outstandingRecoverableSends(entityId);
+    });
 
 // --------------------------------------------------------------------------
 // Reports
 // --------------------------------------------------------------------------
 
-final reportFilterProvider = NotifierProvider<ReportFilterNotifier, ReportFilter>(
-  ReportFilterNotifier.new,
-);
+final reportFilterProvider =
+    NotifierProvider<ReportFilterNotifier, ReportFilter>(
+      ReportFilterNotifier.new,
+    );
 
 class ReportFilterNotifier extends Notifier<ReportFilter> {
   @override
@@ -517,7 +567,9 @@ final pendingReminderCountProvider = FutureProvider<int>((ref) async {
 // Activity
 // --------------------------------------------------------------------------
 
-final activityLogProvider = FutureProvider<List<Map<String, Object?>>>((ref) async {
+final activityLogProvider = FutureProvider<List<Map<String, Object?>>>((
+  ref,
+) async {
   ref.watch(dataRevisionProvider);
   return ref.watch(activityLogRepositoryProvider).recent(limit: 200);
 });

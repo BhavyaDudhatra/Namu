@@ -6,20 +6,25 @@ import '../../../shared/models/enums.dart';
 import '../../../shared/models/filters.dart';
 import '../../../shared/models/ledger_transaction.dart';
 import '../../activity/data/activity_log_repository.dart';
+import 'organization_repository.dart';
 import 'settlement_repository.dart';
 
 /// Reads and writes transactions. Balances are never updated directly here;
 /// every balance is derived from these rows on demand.
 class TransactionRepository {
-  TransactionRepository(this._database, this._activity);
+  TransactionRepository(this._database, this._activity)
+    : _organization = OrganizationRepository(_database, _activity);
 
   final AppDatabase _database;
   final ActivityLogRepository _activity;
+  final OrganizationRepository _organization;
 
   static const String _joinedSelect = '''
-    SELECT t.*, e.name AS entity_name, e.type AS entity_type
+    SELECT t.*, e.name AS entity_name, e.type AS entity_type,
+      c.name AS category_name, c.color_value AS category_color_value
     FROM transactions t
     JOIN entities e ON e.id = t.entity_id
+    LEFT JOIN categories c ON c.id = t.category_id
   ''';
 
   Future<int> create({
@@ -34,6 +39,8 @@ class TransactionRepository {
     bool isRecoverable = true,
     DateTime? dueDate,
     DateTime? expectedReturnDate,
+    int? categoryId,
+    List<int> tagIds = const [],
     List<TransactionAttachment> attachments = const [],
   }) async {
     if (amountPaise <= 0) {
@@ -55,10 +62,14 @@ class TransactionRepository {
         'location': _emptyToNull(location),
         'is_recoverable': recoverable ? 1 : 0,
         'due_date': dueDate == null ? null : AppDate.isoDate(dueDate),
-        'expected_return_date': expectedReturnDate == null ? null : AppDate.isoDate(expectedReturnDate),
+        'expected_return_date': expectedReturnDate == null
+            ? null
+            : AppDate.isoDate(expectedReturnDate),
+        'category_id': categoryId,
         'created_at': now,
         'updated_at': now,
       });
+      await OrganizationRepository.replaceTags(txn, id, tagIds);
       for (final attachment in attachments) {
         await txn.insert('attachments', {
           'transaction_id': id,
@@ -93,6 +104,8 @@ class TransactionRepository {
     bool isRecoverable = true,
     DateTime? dueDate,
     DateTime? expectedReturnDate,
+    int? categoryId,
+    List<int> tagIds = const [],
     List<TransactionAttachment> attachments = const [],
   }) async {
     if (amountPaise <= 0) {
@@ -115,12 +128,16 @@ class TransactionRepository {
           'location': _emptyToNull(location),
           'is_recoverable': recoverable ? 1 : 0,
           'due_date': dueDate == null ? null : AppDate.isoDate(dueDate),
-          'expected_return_date': expectedReturnDate == null ? null : AppDate.isoDate(expectedReturnDate),
+          'expected_return_date': expectedReturnDate == null
+              ? null
+              : AppDate.isoDate(expectedReturnDate),
+          'category_id': categoryId,
           'updated_at': now,
         },
         where: 'id = ?',
         whereArgs: [id],
       );
+      await OrganizationRepository.replaceTags(txn, id, tagIds);
       await txn.delete(
         'attachments',
         where: 'transaction_id = ?',
@@ -178,15 +195,16 @@ class TransactionRepository {
 
   Future<LedgerTransaction?> getById(int id) async {
     final db = await _database.database;
-    final rows = await db.rawQuery(
-      '$_joinedSelect WHERE t.id = ? LIMIT 1',
-      [id],
-    );
+    final rows = await db.rawQuery('$_joinedSelect WHERE t.id = ? LIMIT 1', [
+      id,
+    ]);
     if (rows.isEmpty) return null;
     final attachments = await getAttachments(id);
+    final tagMap = await _organization.tagsForTransactions([id]);
     return LedgerTransaction.fromJoinedMap(
       rows.first,
       attachments: attachments,
+      tags: tagMap[id] ?? const [],
     );
   }
 
@@ -233,6 +251,17 @@ class TransactionRepository {
       where.add('t.payment_mode = ?');
       args.add(filter.paymentMode!.name);
     }
+    if (filter.categoryId != null) {
+      where.add('t.category_id = ?');
+      args.add(filter.categoryId);
+    }
+    if (filter.tagId != null) {
+      where.add(
+        'EXISTS (SELECT 1 FROM transaction_tags tt '
+        'WHERE tt.transaction_id = t.id AND tt.tag_id = ?)',
+      );
+      args.add(filter.tagId);
+    }
     if (filter.dateFrom != null) {
       where.add('t.transaction_date >= ?');
       args.add(AppDate.isoDate(filter.dateFrom!));
@@ -259,10 +288,14 @@ class TransactionRepository {
       where.add(
         '(e.name LIKE ? COLLATE NOCASE '
         'OR t.description LIKE ? COLLATE NOCASE '
-        'OR t.location LIKE ? COLLATE NOCASE)',
+        'OR t.location LIKE ? COLLATE NOCASE '
+        'OR c.name LIKE ? COLLATE NOCASE '
+        'OR EXISTS (SELECT 1 FROM transaction_tags tt '
+        'JOIN tags tg ON tg.id = tt.tag_id '
+        'WHERE tt.transaction_id = t.id AND tg.name LIKE ? COLLATE NOCASE))',
       );
       final like = '%$search%';
-      args.addAll([like, like, like]);
+      args.addAll([like, like, like, like, like]);
     }
 
     final whereSql = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
@@ -273,7 +306,17 @@ class TransactionRepository {
       '$limitSql $offsetSql',
       args,
     );
-    return rows.map((row) => LedgerTransaction.fromJoinedMap(row)).toList();
+    final tagMap = await _organization.tagsForTransactions(
+      rows.map((row) => (row['id'] as num).toInt()),
+    );
+    return rows
+        .map(
+          (row) => LedgerTransaction.fromJoinedMap(
+            row,
+            tags: tagMap[(row['id'] as num).toInt()] ?? const [],
+          ),
+        )
+        .toList();
   }
 
   Future<List<LedgerTransaction>> recent({int limit = 5}) {

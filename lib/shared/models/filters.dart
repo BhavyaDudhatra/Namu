@@ -20,6 +20,8 @@ class TransactionFilter {
     this.entityId,
     this.transactionType,
     this.paymentMode,
+    this.categoryId,
+    this.tagId,
     this.dateFrom,
     this.dateTo,
     this.location,
@@ -33,6 +35,8 @@ class TransactionFilter {
   final int? entityId;
   final TransactionType? transactionType;
   final PaymentMode? paymentMode;
+  final int? categoryId;
+  final int? tagId;
   final DateTime? dateFrom;
   final DateTime? dateTo;
   final String? location;
@@ -47,6 +51,8 @@ class TransactionFilter {
     if (entityId != null) count++;
     if (transactionType != null) count++;
     if (paymentMode != null) count++;
+    if (categoryId != null) count++;
+    if (tagId != null) count++;
     if (dateFrom != null || dateTo != null) count++;
     if (location != null && location!.trim().isNotEmpty) count++;
     if (minAmountPaise != null) count++;
@@ -61,6 +67,8 @@ class TransactionFilter {
     Object? entityId = _unset,
     Object? transactionType = _unset,
     Object? paymentMode = _unset,
+    Object? categoryId = _unset,
+    Object? tagId = _unset,
     Object? dateFrom = _unset,
     Object? dateTo = _unset,
     Object? location = _unset,
@@ -73,15 +81,17 @@ class TransactionFilter {
       entityType: identical(entityType, _unset)
           ? this.entityType
           : entityType as EntityType?,
-      entityId: identical(entityId, _unset)
-          ? this.entityId
-          : entityId as int?,
+      entityId: identical(entityId, _unset) ? this.entityId : entityId as int?,
       transactionType: identical(transactionType, _unset)
           ? this.transactionType
           : transactionType as TransactionType?,
       paymentMode: identical(paymentMode, _unset)
           ? this.paymentMode
           : paymentMode as PaymentMode?,
+      categoryId: identical(categoryId, _unset)
+          ? this.categoryId
+          : categoryId as int?,
+      tagId: identical(tagId, _unset) ? this.tagId : tagId as int?,
       dateFrom: identical(dateFrom, _unset)
           ? this.dateFrom
           : dateFrom as DateTime?,

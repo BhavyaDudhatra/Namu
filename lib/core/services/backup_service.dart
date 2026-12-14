@@ -26,6 +26,8 @@ class RestoreResult {
     required this.transactions,
     required this.attachments,
     required this.reminders,
+    this.categories = 0,
+    this.tags = 0,
     required this.preRestoreBackupPath,
   });
 
@@ -33,6 +35,8 @@ class RestoreResult {
   final int transactions;
   final int attachments;
   final int reminders;
+  final int categories;
+  final int tags;
   final String? preRestoreBackupPath;
 }
 
@@ -71,7 +75,16 @@ class BackupService {
       'reminders': await db.query('reminders', orderBy: 'id ASC'),
       'activity_logs': await db.query('activity_logs', orderBy: 'id ASC'),
       'settings': await db.query('settings', orderBy: 'id ASC'),
-      'receivable_allocations': await db.query('receivable_allocations', orderBy: 'id ASC'),
+      'receivable_allocations': await db.query(
+        'receivable_allocations',
+        orderBy: 'id ASC',
+      ),
+      'categories': await db.query('categories', orderBy: 'id ASC'),
+      'tags': await db.query('tags', orderBy: 'id ASC'),
+      'transaction_tags': await db.query(
+        'transaction_tags',
+        orderBy: 'transaction_id ASC, tag_id ASC',
+      ),
     };
 
     // Copy attachment files into the archive and make every stored path
@@ -109,6 +122,9 @@ class BackupService {
       'reminders': tables['reminders']!.length,
       'activityLogs': tables['activity_logs']!.length,
       'receivableAllocations': tables['receivable_allocations']!.length,
+      'categories': tables['categories']!.length,
+      'tags': tables['tags']!.length,
+      'transactionTags': tables['transaction_tags']!.length,
     };
 
     final manifest = <String, Object?>{
@@ -149,12 +165,7 @@ class BackupService {
         const JsonEncoder.withIndent('  ').convert(databaseJson),
       ),
     );
-    archive.addFile(
-      ArchiveFile.string(
-        _readmeEntry,
-        _readme(now),
-      ),
-    );
+    archive.addFile(ArchiveFile.string(_readmeEntry, _readme(now)));
 
     final encoded = ZipEncoder().encode(archive);
     if (encoded == null) {
@@ -171,7 +182,10 @@ class BackupService {
     final dir = Directory(p.join(docs.path, AppConstants.backupsFolder));
     if (!await dir.exists()) await dir.create(recursive: true);
     final file = File(
-      p.join(dir.path, 'NAMU_pre_restore_${_fileStamp(DateTime.now())}.namu.zip'),
+      p.join(
+        dir.path,
+        'NAMU_pre_restore_${_fileStamp(DateTime.now())}.namu.zip',
+      ),
     );
     await file.writeAsBytes(bytes, flush: true);
     return file.path;
@@ -240,6 +254,9 @@ class BackupService {
       'activity_logs',
       'settings',
       'receivable_allocations',
+      'categories',
+      'tags',
+      'transaction_tags',
     ]) {
       tables[key] = _readRows(tablesValue[key]);
     }
@@ -268,8 +285,7 @@ class BackupService {
         restoredAttachmentRows.add(row);
         continue;
       }
-      final fileName =
-          (row['file_name'] as String?)?.trim().isNotEmpty == true
+      final fileName = (row['file_name'] as String?)?.trim().isNotEmpty == true
           ? row['file_name'] as String
           : p.basename(archivedPath);
       final newPath = await AttachmentService.instance.writeRestoredFile(
@@ -292,9 +308,12 @@ class BackupService {
 
     await db.transaction((txn) async {
       await txn.delete('receivable_allocations');
+      await txn.delete('transaction_tags');
       await txn.delete('attachments');
       await txn.delete('reminders');
       await txn.delete('transactions');
+      await txn.delete('tags');
+      await txn.delete('categories');
       await txn.delete('entities');
       await txn.delete('activity_logs');
       await txn.delete('profiles');
@@ -303,11 +322,20 @@ class BackupService {
       for (final row in tables['profiles']!) {
         await _insertRestored(txn, 'profiles', row);
       }
+      for (final row in tables['categories']!) {
+        await _insertRestored(txn, 'categories', row);
+      }
+      for (final row in tables['tags']!) {
+        await _insertRestored(txn, 'tags', row);
+      }
       for (final row in tables['entities']!) {
         await _insertRestored(txn, 'entities', row);
       }
       for (final row in tables['transactions']!) {
         await _insertRestored(txn, 'transactions', row);
+      }
+      for (final row in tables['transaction_tags']!) {
+        await _insertRestored(txn, 'transaction_tags', row);
       }
       for (final row in tables['attachments']!) {
         await _insertRestored(txn, 'attachments', row);
@@ -353,6 +381,8 @@ class BackupService {
       transactions: tables['transactions']!.length,
       attachments: tables['attachments']!.length,
       reminders: tables['reminders']!.length,
+      categories: tables['categories']!.length,
+      tags: tables['tags']!.length,
       preRestoreBackupPath: safetyPath,
     );
   }
@@ -381,9 +411,7 @@ class BackupService {
     }
     final version = (manifest['formatVersion'] as num?)?.toInt() ?? 0;
     if (version > AppConstants.backupFormatVersion) {
-      throw BackupException(
-        'This backup needs a newer version of NAMU.',
-      );
+      throw BackupException('This backup needs a newer version of NAMU.');
     }
     return manifest;
   }
@@ -408,11 +436,7 @@ class BackupService {
     if (value is! List) return [];
     return value
         .whereType<Map>()
-        .map(
-          (row) => row.map(
-            (key, item) => MapEntry(key.toString(), item),
-          ),
-        )
+        .map((row) => row.map((key, item) => MapEntry(key.toString(), item)))
         .toList();
   }
 
@@ -424,9 +448,7 @@ class BackupService {
     try {
       await txn.insert(table, row);
     } catch (error) {
-      throw BackupException(
-        'Restore failed while writing $table: $error',
-      );
+      throw BackupException('Restore failed while writing $table: $error');
     }
   }
 
