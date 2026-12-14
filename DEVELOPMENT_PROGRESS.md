@@ -42,8 +42,8 @@
 
 **Commit / push**
 
-- Commit: `PENDING`
-- GitHub push: `PENDING`
+- Commit: `219fc01e2a86c0eb5e998803f0106614477803bc` (`feat: complete phase 1.2 overdue, aging and credit limits`)
+- GitHub push: succeeded to `origin/development` (verified with `git ls-remote`: same hash)
 
 **Known issues**
 
