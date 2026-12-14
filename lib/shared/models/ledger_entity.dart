@@ -1,0 +1,233 @@
+import '../../core/services/finance_service.dart';
+import '../../core/utils/app_date.dart';
+import 'enums.dart';
+import 'overdue.dart';
+
+/// A person or business in the ledger.
+class LedgerEntity {
+  const LedgerEntity({
+    this.id,
+    required this.type,
+    required this.name,
+    this.phone,
+    this.email,
+    this.address,
+    this.notes,
+    this.openingBalancePaise = 0,
+    this.openingBalanceType = OpeningBalanceType.none,
+    this.creditLimitPaise,
+    this.isArchived = false,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  final int? id;
+  final EntityType type;
+  final String name;
+  final String? phone;
+  final String? email;
+  final String? address;
+  final String? notes;
+
+  /// Absolute opening balance amount, in paise.
+  final int openingBalancePaise;
+  final OpeningBalanceType openingBalanceType;
+
+  /// Optional recoverable-outstanding ceiling. NULL means no configured limit.
+  /// Non-recoverable expenses never consume this limit.
+  final int? creditLimitPaise;
+
+  final bool isArchived;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  /// Signed opening balance: positive means the user has to get money.
+  int get signedOpeningBalancePaise => switch (openingBalanceType) {
+    OpeningBalanceType.none => 0,
+    OpeningBalanceType.get => openingBalancePaise,
+    OpeningBalanceType.give => -openingBalancePaise,
+  };
+
+  bool get hasOpeningBalance =>
+      openingBalanceType != OpeningBalanceType.none && openingBalancePaise > 0;
+
+  LedgerEntity copyWith({
+    int? id,
+    EntityType? type,
+    String? name,
+    String? phone,
+    String? email,
+    String? address,
+    String? notes,
+    int? openingBalancePaise,
+    OpeningBalanceType? openingBalanceType,
+    int? creditLimitPaise,
+    bool? isArchived,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    bool clearPhone = false,
+    bool clearEmail = false,
+    bool clearAddress = false,
+    bool clearNotes = false,
+    bool clearCreditLimit = false,
+  }) {
+    return LedgerEntity(
+      id: id ?? this.id,
+      type: type ?? this.type,
+      name: name ?? this.name,
+      phone: clearPhone ? null : (phone ?? this.phone),
+      email: clearEmail ? null : (email ?? this.email),
+      address: clearAddress ? null : (address ?? this.address),
+      notes: clearNotes ? null : (notes ?? this.notes),
+      openingBalancePaise: openingBalancePaise ?? this.openingBalancePaise,
+      openingBalanceType: openingBalanceType ?? this.openingBalanceType,
+      creditLimitPaise: clearCreditLimit
+          ? null
+          : (creditLimitPaise ?? this.creditLimitPaise),
+      isArchived: isArchived ?? this.isArchived,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  Map<String, Object?> toMap() {
+    return {
+      'id': id,
+      'type': type.name,
+      'name': name.trim(),
+      'phone': _emptyToNull(phone),
+      'email': _emptyToNull(email),
+      'address': _emptyToNull(address),
+      'notes': _emptyToNull(notes),
+      'opening_balance_paise': openingBalancePaise,
+      'opening_balance_type': openingBalanceType.name,
+      'credit_limit_paise': creditLimitPaise,
+      'is_archived': isArchived ? 1 : 0,
+      'created_at': createdAt.toUtc().toIso8601String(),
+      'updated_at': updatedAt.toUtc().toIso8601String(),
+    };
+  }
+
+  factory LedgerEntity.fromMap(Map<String, Object?> map) {
+    final storedLimit = (map['credit_limit_paise'] as num?)?.toInt();
+    return LedgerEntity(
+      id: map['id'] as int?,
+      type: entityTypeFromDb(map['type']),
+      name: (map['name'] as String?) ?? '',
+      phone: map['phone'] as String?,
+      email: map['email'] as String?,
+      address: map['address'] as String?,
+      notes: map['notes'] as String?,
+      openingBalancePaise:
+          (map['opening_balance_paise'] as num?)?.toInt() ?? 0,
+      openingBalanceType: openingBalanceTypeFromDb(map['opening_balance_type']),
+      creditLimitPaise:
+          (storedLimit == null || storedLimit <= 0) ? null : storedLimit,
+      isArchived: ((map['is_archived'] as num?)?.toInt() ?? 0) == 1,
+      createdAt:
+          DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??
+          DateTime.now(),
+      updatedAt:
+          DateTime.tryParse(map['updated_at'] as String? ?? '')?.toLocal() ??
+          DateTime.now(),
+    );
+  }
+
+  static String? _emptyToNull(String? value) {
+    final trimmed = value?.trim();
+    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+
+  /// The name as shown on statements.
+  String get displayName => name.trim().isEmpty ? 'Unnamed' : name.trim();
+
+  String get initials {
+    final parts = displayName.split(RegExp(r'\s+'));
+    if (parts.length == 1) {
+      return parts.first.substring(0, 1).toUpperCase();
+    }
+    return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
+        .toUpperCase();
+  }
+
+  String get createdDateLabel => AppDate.displayDate(createdAt);
+}
+
+/// An entity together with its derived, always-recalculated financials.
+class EntityLedger {
+  const EntityLedger({
+    required this.entity,
+    required this.totalSentPaise,
+    required this.recoverableSentPaise,
+    required this.totalReceivedPaise,
+    required this.transactionCount,
+    this.allocatedRepaymentPaise = 0,
+    this.lastTransactionDate,
+  });
+
+  final LedgerEntity entity;
+  /// All money sent (including non-recoverable gifts/expenses).
+  final int totalSentPaise;
+  /// Only sent money the user expects back. Used for balance calculations.
+  final int recoverableSentPaise;
+  final int totalReceivedPaise;
+  final int transactionCount;
+  /// Receives explicitly linked to a recoverable send. A receive is never
+  /// silently treated as a repayment.
+  final int allocatedRepaymentPaise;
+  final DateTime? lastTransactionDate;
+
+  int get nonRecoverableSentPaise => FinanceService.instance
+      .nonRecoverableExpensePaise(
+        totalSentPaise: totalSentPaise,
+        recoverableSentPaise: recoverableSentPaise,
+      );
+
+  /// Positive = user has to get. Negative = user has to give.
+  ///
+  /// Formula: opening (signed) + recoverable sends - all receives.
+  /// Non-recoverable sent amounts (gifts/expenses) are intentionally excluded.
+  int get outstandingPaise => FinanceService.instance.netBalancePaise(
+        signedOpeningBalancePaise: entity.signedOpeningBalancePaise,
+        recoverableSentPaise: recoverableSentPaise,
+        totalReceivedPaise: totalReceivedPaise,
+      );
+
+  /// Alias used by settlement/report screens: this is the entity's net money
+  /// position, not the amount still tied to a specific recoverable send.
+  int get netBalancePaise => outstandingPaise;
+
+  /// Money still expected back on recoverable sends. Only repayments the user
+  /// explicitly linked reduce this figure.
+  int get recoverableOutstandingPaise =>
+      FinanceService.instance.recoverableOutstandingPaise(
+        signedOpeningBalancePaise: entity.signedOpeningBalancePaise,
+        recoverableSentPaise: recoverableSentPaise,
+        allocatedRepaymentPaise: allocatedRepaymentPaise,
+      );
+
+  /// Credit-limit check for the recoverable portion only. Gifts/expenses and
+  /// net balance never affect this status.
+  CreditLimitStatus get creditLimitStatus =>
+      FinanceService.instance.creditLimitStatus(
+        outstandingPaise: recoverableOutstandingPaise,
+        creditLimitPaise: entity.creditLimitPaise,
+      );
+
+  /// Received money that has not been linked to a recoverable send.
+  int get unallocatedReceivedPaise =>
+      FinanceService.instance.unallocatedReceivedPaise(
+        totalReceivedPaise: totalReceivedPaise,
+        allocatedRepaymentPaise: allocatedRepaymentPaise,
+      );
+
+  int get outstandingToGetPaise => outstandingPaise > 0 ? outstandingPaise : 0;
+
+  int get outstandingToGivePaise => outstandingPaise < 0 ? -outstandingPaise : 0;
+
+  BalanceStatus get status => FinanceService.instance.statusFrom(outstandingPaise);
+
+  bool get isSettled => outstandingPaise == 0;
+
+  int get totalVolumePaise => totalSentPaise + totalReceivedPaise;
+}

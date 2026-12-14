@@ -1,0 +1,74 @@
+﻿/// Global, immutable application constants.
+///
+/// NAMU is an offline-first application. Everything here is intentionally
+/// local to the device: there are no server URLs, API keys or remote ids.
+class AppConstants {
+  AppConstants._();
+
+  static const String appName = 'NAMU';
+  static const String appTagline = 'Your personal & business ledger';
+  static const String appVersion = '1.0.0';
+  static const int appBuild = 1;
+
+  /// SQLite database file name and schema version.
+  static const String databaseName = 'namu.db';
+  static const int databaseVersion = 5;
+
+  /// Documented backup format identifiers.
+  static const String backupFormat = 'namu-backup';
+  static const int backupFormatVersion = 1;
+  static const String backupExtension = 'namu.zip';
+
+  /// Fixed currency (the product currently targets INR only).
+  static const String currencyCode = 'INR';
+  static const String currencySymbol = 'â‚¹';
+  static const String locale = 'en_IN';
+
+  /// App-private folder names (relative to the application documents dir).
+  static const String attachmentsFolder = 'attachments';
+  static const String backupsFolder = 'backups';
+  static const String exportsFolder = 'exports';
+
+  /// Secure storage keys (never stored in SQLite).
+  static const String pinEnabledKey = 'namu.pin.enabled';
+  static const String pinSaltKey = 'namu.pin.salt';
+  static const String pinHashKey = 'namu.pin.hash';
+
+  /// Keys used in the `settings` table.
+  static const String settingThemeMode = 'theme_mode';
+  static const String settingNotifications = 'notifications_enabled';
+  static const String settingProfileName = 'profile_name';
+  static const String settingBiometric = 'biometric_enabled';
+  static const String settingLastBackupAt = 'last_backup_at';
+  static const String settingReminderTime = 'reminder_time';
+  static const String settingOnboardingDone = 'onboarding_done';
+
+  /// Default local reminder notification time.
+  static const String defaultReminderTime = '09:00';
+
+  static const int defaultPinLength = 4;
+  static const int minPinLength = 4;
+  static const int maxPinLength = 6;
+
+  static const int recentTransactionCount = 5;
+  static const int chartMonthCount = 6;
+  static const int activityDayCount = 14;
+
+  /// Safety ceiling for a single amount entry: â‚¹99,99,99,999.99 (in paise).
+  static const int maxAmountPaise = 999999999999;
+
+  static const List<String> monthShortNames = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+}

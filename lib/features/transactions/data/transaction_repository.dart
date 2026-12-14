@@ -1,0 +1,331 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../../../core/database/app_database.dart';
+import '../../../core/utils/app_date.dart';
+import '../../../shared/models/enums.dart';
+import '../../../shared/models/filters.dart';
+import '../../../shared/models/ledger_transaction.dart';
+import '../../activity/data/activity_log_repository.dart';
+import 'settlement_repository.dart';
+
+/// Reads and writes transactions. Balances are never updated directly here;
+/// every balance is derived from these rows on demand.
+class TransactionRepository {
+  TransactionRepository(this._database, this._activity);
+
+  final AppDatabase _database;
+  final ActivityLogRepository _activity;
+
+  static const String _joinedSelect = '''
+    SELECT t.*, e.name AS entity_name, e.type AS entity_type
+    FROM transactions t
+    JOIN entities e ON e.id = t.entity_id
+  ''';
+
+  Future<int> create({
+    required int entityId,
+    required TransactionType type,
+    required int amountPaise,
+    required PaymentMode paymentMode,
+    required DateTime date,
+    required String time,
+    String? description,
+    String? location,
+    bool isRecoverable = true,
+    DateTime? dueDate,
+    DateTime? expectedReturnDate,
+    List<TransactionAttachment> attachments = const [],
+  }) async {
+    if (amountPaise <= 0) {
+      throw ArgumentError('Transaction amount must be greater than zero.');
+    }
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    // "Recoverable" only applies to money sent; received money always counts.
+    final recoverable = type == TransactionType.send ? isRecoverable : true;
+    return db.transaction<int>((txn) async {
+      final id = await txn.insert('transactions', {
+        'entity_id': entityId,
+        'transaction_type': type.name,
+        'amount_paise': amountPaise,
+        'payment_mode': paymentMode.name,
+        'transaction_date': AppDate.isoDate(date),
+        'transaction_time': time,
+        'description': _emptyToNull(description),
+        'location': _emptyToNull(location),
+        'is_recoverable': recoverable ? 1 : 0,
+        'due_date': dueDate == null ? null : AppDate.isoDate(dueDate),
+        'expected_return_date': expectedReturnDate == null ? null : AppDate.isoDate(expectedReturnDate),
+        'created_at': now,
+        'updated_at': now,
+      });
+      for (final attachment in attachments) {
+        await txn.insert('attachments', {
+          'transaction_id': id,
+          'file_path': attachment.filePath,
+          'file_type': attachment.fileType,
+          'file_name': attachment.fileName,
+          'created_at': now,
+        });
+      }
+      await _activity.log(
+        action: 'transaction.created',
+        entityId: entityId,
+        transactionId: id,
+        description:
+            '${type.label} ${_rupee(amountPaise)} (${paymentMode.label})',
+        executor: txn,
+      );
+      return id;
+    });
+  }
+
+  Future<void> update({
+    required int id,
+    required int entityId,
+    required TransactionType type,
+    required int amountPaise,
+    required PaymentMode paymentMode,
+    required DateTime date,
+    required String time,
+    String? description,
+    String? location,
+    bool isRecoverable = true,
+    DateTime? dueDate,
+    DateTime? expectedReturnDate,
+    List<TransactionAttachment> attachments = const [],
+  }) async {
+    if (amountPaise <= 0) {
+      throw ArgumentError('Transaction amount must be greater than zero.');
+    }
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    final recoverable = type == TransactionType.send ? isRecoverable : true;
+    await db.transaction((txn) async {
+      await txn.update(
+        'transactions',
+        {
+          'entity_id': entityId,
+          'transaction_type': type.name,
+          'amount_paise': amountPaise,
+          'payment_mode': paymentMode.name,
+          'transaction_date': AppDate.isoDate(date),
+          'transaction_time': time,
+          'description': _emptyToNull(description),
+          'location': _emptyToNull(location),
+          'is_recoverable': recoverable ? 1 : 0,
+          'due_date': dueDate == null ? null : AppDate.isoDate(dueDate),
+          'expected_return_date': expectedReturnDate == null ? null : AppDate.isoDate(expectedReturnDate),
+          'updated_at': now,
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await txn.delete(
+        'attachments',
+        where: 'transaction_id = ?',
+        whereArgs: [id],
+      );
+      for (final attachment in attachments) {
+        await txn.insert('attachments', {
+          'transaction_id': id,
+          'file_path': attachment.filePath,
+          'file_type': attachment.fileType,
+          'file_name': attachment.fileName,
+          'created_at': attachment.id == null
+              ? now
+              : attachment.createdAt.toUtc().toIso8601String(),
+        });
+      }
+      await SettlementRepository.reconcile(txn, id);
+      await _activity.log(
+        action: 'transaction.updated',
+        entityId: entityId,
+        transactionId: id,
+        description:
+            'Updated ${type.label.toLowerCase()} ${_rupee(amountPaise)}',
+        executor: txn,
+      );
+    });
+  }
+
+  /// Deletes a transaction and returns its attachments so the caller can
+  /// delete the physical files after the database commit succeeds.
+  Future<List<TransactionAttachment>> delete(int id) async {
+    final db = await _database.database;
+    return db.transaction<List<TransactionAttachment>>((txn) async {
+      final attachments = await _attachmentsWith(txn, id);
+      final rows = await txn.query(
+        'transactions',
+        columns: ['entity_id'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      final entityId = rows.isEmpty
+          ? null
+          : (rows.first['entity_id'] as num?)?.toInt();
+      await txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
+      await _activity.log(
+        action: 'transaction.deleted',
+        entityId: entityId,
+        transactionId: id,
+        description: 'Deleted transaction #$id',
+        executor: txn,
+      );
+      return attachments;
+    });
+  }
+
+  Future<LedgerTransaction?> getById(int id) async {
+    final db = await _database.database;
+    final rows = await db.rawQuery(
+      '$_joinedSelect WHERE t.id = ? LIMIT 1',
+      [id],
+    );
+    if (rows.isEmpty) return null;
+    final attachments = await getAttachments(id);
+    return LedgerTransaction.fromJoinedMap(
+      rows.first,
+      attachments: attachments,
+    );
+  }
+
+  Future<List<TransactionAttachment>> getAttachments(int transactionId) async {
+    final db = await _database.database;
+    return _attachmentsWith(db, transactionId);
+  }
+
+  Future<List<TransactionAttachment>> _attachmentsWith(
+    DatabaseExecutor db,
+    int transactionId,
+  ) async {
+    final rows = await db.query(
+      'attachments',
+      where: 'transaction_id = ?',
+      whereArgs: [transactionId],
+      orderBy: 'id ASC',
+    );
+    return rows.map(TransactionAttachment.fromMap).toList();
+  }
+
+  Future<List<LedgerTransaction>> query(
+    TransactionFilter filter, {
+    int? limit,
+    int? offset,
+  }) async {
+    final db = await _database.database;
+    final where = <String>[];
+    final args = <Object?>[];
+
+    if (filter.entityId != null) {
+      where.add('t.entity_id = ?');
+      args.add(filter.entityId);
+    }
+    if (filter.entityType != null) {
+      where.add('e.type = ?');
+      args.add(filter.entityType!.name);
+    }
+    if (filter.transactionType != null) {
+      where.add('t.transaction_type = ?');
+      args.add(filter.transactionType!.name);
+    }
+    if (filter.paymentMode != null) {
+      where.add('t.payment_mode = ?');
+      args.add(filter.paymentMode!.name);
+    }
+    if (filter.dateFrom != null) {
+      where.add('t.transaction_date >= ?');
+      args.add(AppDate.isoDate(filter.dateFrom!));
+    }
+    if (filter.dateTo != null) {
+      where.add('t.transaction_date <= ?');
+      args.add(AppDate.isoDate(filter.dateTo!));
+    }
+    final location = filter.location?.trim();
+    if (location != null && location.isNotEmpty) {
+      where.add('t.location LIKE ? COLLATE NOCASE');
+      args.add('%$location%');
+    }
+    if (filter.minAmountPaise != null) {
+      where.add('t.amount_paise >= ?');
+      args.add(filter.minAmountPaise);
+    }
+    if (filter.maxAmountPaise != null) {
+      where.add('t.amount_paise <= ?');
+      args.add(filter.maxAmountPaise);
+    }
+    final search = filter.query.trim();
+    if (search.isNotEmpty) {
+      where.add(
+        '(e.name LIKE ? COLLATE NOCASE '
+        'OR t.description LIKE ? COLLATE NOCASE '
+        'OR t.location LIKE ? COLLATE NOCASE)',
+      );
+      final like = '%$search%';
+      args.addAll([like, like, like]);
+    }
+
+    final whereSql = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';
+    final limitSql = limit == null ? '' : 'LIMIT $limit';
+    final offsetSql = offset == null ? '' : 'OFFSET $offset';
+    final rows = await db.rawQuery(
+      '$_joinedSelect $whereSql ORDER BY ${_orderBy(filter.sort)} '
+      '$limitSql $offsetSql',
+      args,
+    );
+    return rows.map((row) => LedgerTransaction.fromJoinedMap(row)).toList();
+  }
+
+  Future<List<LedgerTransaction>> recent({int limit = 5}) {
+    return query(
+      const TransactionFilter(sort: TransactionSort.newest),
+      limit: limit,
+    );
+  }
+
+  Future<List<LedgerTransaction>> forEntity(
+    int entityId, {
+    TransactionSort sort = TransactionSort.newest,
+  }) {
+    return query(TransactionFilter(entityId: entityId, sort: sort));
+  }
+
+  Future<int> count() async {
+    final db = await _database.database;
+    final rows = await db.rawQuery('SELECT COUNT(*) AS c FROM transactions');
+    return Sqflite.firstIntValue(rows) ?? 0;
+  }
+
+  Future<List<Map<String, Object?>>> rawTransactions() async {
+    final db = await _database.database;
+    return db.query('transactions', orderBy: 'id ASC');
+  }
+
+  Future<List<Map<String, Object?>>> rawAttachments() async {
+    final db = await _database.database;
+    return db.query('attachments', orderBy: 'id ASC');
+  }
+
+  String _orderBy(TransactionSort sort) {
+    return switch (sort) {
+      TransactionSort.newest =>
+        't.transaction_date DESC, t.transaction_time DESC, t.id DESC',
+      TransactionSort.oldest =>
+        't.transaction_date ASC, t.transaction_time ASC, t.id ASC',
+      TransactionSort.highestAmount =>
+        't.amount_paise DESC, t.transaction_date DESC, t.id DESC',
+      TransactionSort.lowestAmount =>
+        't.amount_paise ASC, t.transaction_date DESC, t.id DESC',
+    };
+  }
+
+  static String? _emptyToNull(String? value) {
+    final trimmed = value?.trim();
+    return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+
+  static String _rupee(int paise) {
+    final rupees = paise / 100;
+    return '₹${rupees.toStringAsFixed(2)}';
+  }
+}
