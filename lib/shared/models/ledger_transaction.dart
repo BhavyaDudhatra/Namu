@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import '../../core/utils/app_date.dart';
 import 'enums.dart';
 import 'organization.dart';
@@ -14,6 +16,7 @@ class LedgerTransaction {
     required this.type,
     required this.amountPaise,
     required this.paymentMode,
+    this.paymentModeKey,
     required this.date,
     required this.time,
     this.description,
@@ -36,7 +39,12 @@ class LedgerTransaction {
   final EntityType entityType;
   final TransactionType type;
   final int amountPaise;
+
+  /// Built-in mode for compatibility; custom modes use [PaymentMode.other] plus [paymentModeKey].
   final PaymentMode paymentMode;
+
+  /// Raw stored key (built-in enum name or custom mode name).
+  final String? paymentModeKey;
   final DateTime date;
 
   /// Stored as 24-hour `HH:mm`.
@@ -90,6 +98,10 @@ class LedgerTransaction {
     return tags.map((tag) => tag.displayName).join(', ');
   }
 
+  String get paymentModeStorageKey => paymentModeKey ?? paymentMode.name;
+  String get paymentModeLabel => paymentModeLabelFromKey(paymentModeStorageKey);
+  IconData get paymentModeIcon => paymentModeIconFromKey(paymentModeStorageKey);
+
   DateTime get occurredAt => DateTime(
     date.year,
     date.month,
@@ -107,6 +119,7 @@ class LedgerTransaction {
       type: type,
       amountPaise: amountPaise,
       paymentMode: paymentMode,
+      paymentModeKey: paymentModeKey,
       date: date,
       time: time,
       description: description,
@@ -137,6 +150,8 @@ class LedgerTransaction {
       type: transactionTypeFromDb(map['transaction_type']),
       amountPaise: (map['amount_paise'] as num).toInt(),
       paymentMode: paymentModeFromDb(map['payment_mode']),
+      paymentModeKey:
+          (map['payment_mode'] as String?) ?? PaymentMode.other.name,
       date: AppDate.parseIsoDate(map['transaction_date']) ?? DateTime.now(),
       time: (map['transaction_time'] as String?) ?? '00:00',
       description: map['description'] as String?,

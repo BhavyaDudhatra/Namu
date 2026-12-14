@@ -32,9 +32,9 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
         actions: [
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
             icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 6),
@@ -55,7 +55,9 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                 .where((item) => item.reminder.status == ReminderStatus.pending)
                 .toList();
             final completed = all
-                .where((item) => item.reminder.status == ReminderStatus.completed)
+                .where(
+                  (item) => item.reminder.status == ReminderStatus.completed,
+                )
                 .toList();
             final visible = switch (_filter) {
               0 => pending,
@@ -116,8 +118,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                           ? 'Marked reminders will appear here.'
                           : 'Add a due date and NAMU will notify you locally, '
                                 'even when the app is closed.',
-                      actionLabel:
-                          _filter == 1 ? null : 'Create a reminder',
+                      actionLabel: _filter == 1 ? null : 'Create a reminder',
                       onAction: _filter == 1 ? null : () => _openForm(),
                     )
                   else
@@ -159,9 +160,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
 
   Future<void> _openForm([ReminderWithEntity? existing]) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ReminderFormScreen(existing: existing),
-      ),
+      MaterialPageRoute(builder: (_) => ReminderFormScreen(existing: existing)),
     );
   }
 
@@ -184,7 +183,11 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
       );
     } catch (error) {
       if (mounted) {
-        showAppSnackBar(context, 'Could not update reminder: $error', error: true);
+        showAppSnackBar(
+          context,
+          'Could not update reminder: $error',
+          error: true,
+        );
       }
     }
   }
@@ -209,7 +212,11 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
       if (mounted) showAppSnackBar(context, 'Reminder deleted.');
     } catch (error) {
       if (mounted) {
-        showAppSnackBar(context, 'Could not delete reminder: $error', error: true);
+        showAppSnackBar(
+          context,
+          'Could not delete reminder: $error',
+          error: true,
+        );
       }
     }
   }
@@ -238,11 +245,7 @@ class _SummaryStrip extends StatelessWidget {
               color: Theme.of(context).colorScheme.primary,
             ),
           ),
-          Container(
-            width: 1,
-            height: 30,
-            color: AppColors.lineColor(context),
-          ),
+          Container(width: 1, height: 30, color: AppColors.lineColor(context)),
           Expanded(
             child: _Metric(
               label: 'Overdue',
@@ -252,11 +255,7 @@ class _SummaryStrip extends StatelessWidget {
                   : AppColors.muted(context),
             ),
           ),
-          Container(
-            width: 1,
-            height: 30,
-            color: AppColors.lineColor(context),
-          ),
+          Container(width: 1, height: 30, color: AppColors.lineColor(context)),
           Expanded(
             flex: 2,
             child: _Metric(
@@ -288,15 +287,14 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment:
-          alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.center,
+      crossAxisAlignment: alignEnd
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.center,
       children: [
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: AppColors.muted(context),
-            fontSize: 10,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: AppColors.muted(context), fontSize: 10),
         ),
         const SizedBox(height: 3),
         FittedBox(
@@ -305,10 +303,8 @@ class _Metric extends StatelessWidget {
           child: Text(
             value,
             maxLines: 1,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: color, fontWeight: FontWeight.w700),
           ),
         ),
       ],
@@ -381,8 +377,9 @@ class _ReminderCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
-                          decoration:
-                              completed ? TextDecoration.lineThrough : null,
+                          decoration: completed
+                              ? TextDecoration.lineThrough
+                              : null,
                           color: completed ? AppColors.muted(context) : null,
                         ),
                       ),

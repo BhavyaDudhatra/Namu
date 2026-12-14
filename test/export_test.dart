@@ -153,9 +153,10 @@ void main() {
       description: 'Advance',
     );
 
-    final report = await ReportRepository(entities, transactions).build(
-      const ReportFilter(preset: ReportDatePreset.allTime),
-    );
+    final report = await ReportRepository(
+      entities,
+      transactions,
+    ).build(const ReportFilter(preset: ReportDatePreset.allTime));
     expect(report.transactionCount, 1);
     expect(report.totalSentPaise, 75000);
     expect(report.entityLedgers.single.outstandingPaise, 75000);

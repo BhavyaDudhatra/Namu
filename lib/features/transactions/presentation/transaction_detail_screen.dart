@@ -147,8 +147,8 @@ class _TransactionDetailScreenState
                   ),
                   DetailRow(
                     label: 'Payment mode',
-                    icon: transaction.paymentMode.icon,
-                    value: transaction.paymentMode.label,
+                    icon: transaction.paymentModeIcon,
+                    value: transaction.paymentModeLabel,
                   ),
                   DetailRow(
                     label: 'Category',
@@ -797,7 +797,10 @@ class _AmountHero extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              ModePill(compact: true, mode: transaction.paymentMode),
+              ModePill(
+                compact: true,
+                modeKey: transaction.paymentModeStorageKey,
+              ),
             ],
           ),
           const SizedBox(height: 14),

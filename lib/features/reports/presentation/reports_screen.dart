@@ -69,9 +69,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
             icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 6),
@@ -125,7 +125,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     modes: report.paymentModes
                         .map(
                           (mode) => PaymentModeAmount(
-                            mode: mode.mode,
+                            modeKey: mode.modeKey,
+                            label: mode.label,
                             count: mode.count,
                             amountPaise: mode.totalPaise,
                           ),
@@ -177,12 +178,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 if (report.overdueSummary != null) ...[
                   SectionTitle(
                     title: 'Aging & overdue',
-                    subtitle: 'Outstanding recoverable amounts, not period cash flow',
+                    subtitle:
+                        'Outstanding recoverable amounts, not period cash flow',
                     actionLabel: 'Manage',
                     onAction: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const OverdueScreen(),
-                      ),
+                      MaterialPageRoute(builder: (_) => const OverdueScreen()),
                     ),
                   ),
                   _AgingSection(summary: report.overdueSummary!),
@@ -269,7 +269,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       );
     } catch (error) {
       if (mounted) {
-        showAppSnackBar(context, 'Could not build the workbook: $error', error: true);
+        showAppSnackBar(
+          context,
+          'Could not build the workbook: $error',
+          error: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -295,7 +299,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
       );
     } catch (error) {
       if (mounted) {
-        showAppSnackBar(context, 'Could not build the PDF: $error', error: true);
+        showAppSnackBar(
+          context,
+          'Could not build the PDF: $error',
+          error: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -357,7 +365,9 @@ class _PresetBar extends ConsumerWidget {
       helpText: 'Report date range',
     );
     if (range == null) return;
-    ref.read(reportFilterProvider.notifier).patch(
+    ref
+        .read(reportFilterProvider.notifier)
+        .patch(
           (current) => current.copyWith(
             preset: ReportDatePreset.custom,
             customStart: range.start,
@@ -377,7 +387,11 @@ class _EntityTypeBar extends ConsumerWidget {
     final values = <EntityType?>[null, EntityType.person, EntityType.business];
     return Row(
       children: [
-        Icon(Icons.filter_alt_outlined, size: 17, color: AppColors.muted(context)),
+        Icon(
+          Icons.filter_alt_outlined,
+          size: 17,
+          color: AppColors.muted(context),
+        ),
         const SizedBox(width: 8),
         for (final value in values)
           Padding(
@@ -417,9 +431,8 @@ class _RangeTile extends ConsumerWidget {
             child: Text(
               '${AppDate.displayDate(filter.start)} – '
               '${AppDate.displayDate(filter.end)}',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
             ),
           ),
           TextButton(
@@ -436,7 +449,9 @@ class _RangeTile extends ConsumerWidget {
                 helpText: 'Report date range',
               );
               if (range == null) return;
-              ref.read(reportFilterProvider.notifier).patch(
+              ref
+                  .read(reportFilterProvider.notifier)
+                  .patch(
                     (current) => current.copyWith(
                       preset: ReportDatePreset.custom,
                       customStart: range.start,
@@ -495,10 +510,7 @@ class _SummaryHero extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 3,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
@@ -574,7 +586,9 @@ class _SummaryHero extends StatelessWidget {
                   net >= 0
                       ? Icons.trending_up_rounded
                       : Icons.trending_down_rounded,
-                  color: net >= 0 ? const Color(0xFF8AE8C6) : const Color(0xFFFFB4A8),
+                  color: net >= 0
+                      ? const Color(0xFF8AE8C6)
+                      : const Color(0xFFFFB4A8),
                   size: 16,
                 ),
                 const SizedBox(width: 8),
@@ -672,7 +686,9 @@ class _BucketSelector extends StatelessWidget {
         for (var index = 0; index < labels.length; index++)
           Expanded(
             child: Padding(
-              padding: EdgeInsets.only(right: index == labels.length - 1 ? 0 : 6),
+              padding: EdgeInsets.only(
+                right: index == labels.length - 1 ? 0 : 6,
+              ),
               child: ChoiceChip(
                 label: SizedBox(
                   width: double.infinity,
@@ -740,17 +756,14 @@ class _AggregateRow extends StatelessWidget {
                   row.label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '${row.count} ${row.count == 1 ? 'entry' : 'entries'}',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppColors.muted(context),
-                    fontSize: 10,
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: AppColors.muted(context), fontSize: 10),
                 ),
               ],
             ),
@@ -792,10 +805,8 @@ class _AggregateRow extends StatelessWidget {
               textAlign: TextAlign.right,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                fontSize: 10.5,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(fontWeight: FontWeight.w700, fontSize: 10.5),
             ),
           ),
         ],
@@ -853,19 +864,15 @@ class _OutstandingCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               Money.format(amountPaise),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(color: color, fontWeight: FontWeight.w700),
             ),
           ),
           const SizedBox(height: 2),
           Text(
             '$count ${count == 1 ? 'account' : 'accounts'}',
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: AppColors.muted(context),
-              fontSize: 10,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: AppColors.muted(context), fontSize: 10),
           ),
         ],
       ),
@@ -890,9 +897,8 @@ class _LedgerCard extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               child: Text(
                 emptyMessage,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted(context),
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(context)),
               ),
             ),
           for (var index = 0; index < ledgers.length; index++) ...[
@@ -959,7 +965,8 @@ class _AgingSection extends StatelessWidget {
             padding: const EdgeInsets.only(top: 12),
             child: InfoBanner(
               icon: Icons.credit_card_off_outlined,
-              message: '${summary.creditLimitWarnings.length} entity credit '
+              message:
+                  '${summary.creditLimitWarnings.length} entity credit '
                   'limit${summary.creditLimitWarnings.length == 1 ? '' : 's'} '
                   'exceeded. Warnings do not block transactions.',
               color: AppColors.warning,
@@ -1047,9 +1054,8 @@ class _OverdueEntityRow extends StatelessWidget {
                     entity.entityName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -1096,26 +1102,22 @@ class _OverdueTransactionRow extends StatelessWidget {
       ),
       title: Text(
         exposure.entityName,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          fontWeight: FontWeight.w700,
-        ),
+        style: Theme.of(context).textTheme.bodySmall
+            ?.copyWith(fontWeight: FontWeight.w700),
       ),
       subtitle: Text(
         '${exposure.daysOverdue} days · ${exposure.dueLabel}',
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: AppColors.muted(context),
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: AppColors.muted(context)),
       ),
       trailing: Text(
         Money.format(exposure.outstandingPaise),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          fontWeight: FontWeight.w700,
-        ),
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(fontWeight: FontWeight.w700),
       ),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) =>
-              TransactionDetailScreen(transactionId: exposure.id),
+          builder: (_) => TransactionDetailScreen(transactionId: exposure.id),
         ),
       ),
     );
@@ -1142,7 +1144,9 @@ class _AnalyticsCard extends StatelessWidget {
           _AnalyticsRow(
             icon: Icons.swap_vert_rounded,
             label: 'Total volume',
-            value: Money.format(report.totalSentPaise + report.totalReceivedPaise),
+            value: Money.format(
+              report.totalSentPaise + report.totalReceivedPaise,
+            ),
           ),
           _AnalyticsRow(
             icon: Icons.check_circle_outline_rounded,
@@ -1190,9 +1194,8 @@ class _AnalyticsRow extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.muted(context),
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context)),
             ),
           ),
           Column(
@@ -1202,9 +1205,8 @@ class _AnalyticsRow extends StatelessWidget {
                 value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               if (subtitle != null)
                 Text(
@@ -1320,11 +1322,7 @@ class _MenuRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      children: [
-        Icon(icon, size: 19),
-        const SizedBox(width: 10),
-        Text(label),
-      ],
+      children: [Icon(icon, size: 19), const SizedBox(width: 10), Text(label)],
     );
   }
 }

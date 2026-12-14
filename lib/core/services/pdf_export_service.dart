@@ -30,7 +30,9 @@ class PdfExportService {
 
   static Future<void> _ensureFonts() async {
     if (_regular != null && _bold != null) return;
-    final regularData = await rootBundle.load('assets/fonts/NotoSans-Regular.ttf');
+    final regularData = await rootBundle.load(
+      'assets/fonts/NotoSans-Regular.ttf',
+    );
     final boldData = await rootBundle.load('assets/fonts/NotoSans-Bold.ttf');
     _regular = pw.Font.ttf(regularData);
     _bold = pw.Font.ttf(boldData);
@@ -364,7 +366,10 @@ class PdfExportService {
           ),
         ),
         pw.SizedBox(height: 4),
-        pw.Text(subtitle, style: const pw.TextStyle(fontSize: 10, color: _muted)),
+        pw.Text(
+          subtitle,
+          style: const pw.TextStyle(fontSize: 10, color: _muted),
+        ),
         pw.SizedBox(height: 3),
         pw.Text(meta, style: const pw.TextStyle(fontSize: 8, color: _muted)),
       ],
@@ -504,7 +509,7 @@ class PdfExportService {
             t.time,
             t.entityName,
             t.type.label,
-            t.paymentMode.label,
+            t.paymentModeLabel,
             Money.format(t.amountPaise),
           ],
         )
@@ -622,7 +627,7 @@ class PdfExportService {
     final rows = modes
         .map(
           (mode) => [
-            mode.mode.label,
+            mode.label,
             Money.count(mode.count),
             Money.format(mode.sentPaise),
             Money.format(mode.receivedPaise),

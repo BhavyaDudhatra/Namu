@@ -20,6 +20,7 @@ class TransactionFilter {
     this.entityId,
     this.transactionType,
     this.paymentMode,
+    this.paymentModeKey,
     this.categoryId,
     this.tagId,
     this.dateFrom,
@@ -35,6 +36,9 @@ class TransactionFilter {
   final int? entityId;
   final TransactionType? transactionType;
   final PaymentMode? paymentMode;
+
+  /// Raw key (built-in enum name or custom name). Takes precedence when set.
+  final String? paymentModeKey;
   final int? categoryId;
   final int? tagId;
   final DateTime? dateFrom;
@@ -50,7 +54,10 @@ class TransactionFilter {
     if (entityType != null) count++;
     if (entityId != null) count++;
     if (transactionType != null) count++;
-    if (paymentMode != null) count++;
+    if (paymentMode != null ||
+        (paymentModeKey != null && paymentModeKey!.isNotEmpty)) {
+      count++;
+    }
     if (categoryId != null) count++;
     if (tagId != null) count++;
     if (dateFrom != null || dateTo != null) count++;
@@ -67,6 +74,7 @@ class TransactionFilter {
     Object? entityId = _unset,
     Object? transactionType = _unset,
     Object? paymentMode = _unset,
+    Object? paymentModeKey = _unset,
     Object? categoryId = _unset,
     Object? tagId = _unset,
     Object? dateFrom = _unset,
@@ -88,6 +96,9 @@ class TransactionFilter {
       paymentMode: identical(paymentMode, _unset)
           ? this.paymentMode
           : paymentMode as PaymentMode?,
+      paymentModeKey: identical(paymentModeKey, _unset)
+          ? this.paymentModeKey
+          : paymentModeKey as String?,
       categoryId: identical(categoryId, _unset)
           ? this.categoryId
           : categoryId as int?,

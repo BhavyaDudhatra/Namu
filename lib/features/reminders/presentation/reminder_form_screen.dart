@@ -119,7 +119,11 @@ class _ReminderFormScreenState extends ConsumerState<ReminderFormScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final entityId = _entityId;
     if (entityId == null || _entityName.isEmpty) {
-      showAppSnackBar(context, 'Choose a person or business first.', error: true);
+      showAppSnackBar(
+        context,
+        'Choose a person or business first.',
+        error: true,
+      );
       return;
     }
     final amountPaise = Money.parseToPaise(_amount.text);
@@ -167,7 +171,11 @@ class _ReminderFormScreenState extends ConsumerState<ReminderFormScreen> {
       Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) {
-        showAppSnackBar(context, 'Could not save reminder: $error', error: true);
+        showAppSnackBar(
+          context,
+          'Could not save reminder: $error',
+          error: true,
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -235,7 +243,8 @@ class _ReminderFormScreenState extends ConsumerState<ReminderFormScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                          color: AppColors.muted(context).withValues(alpha: 0.1),
+                          color: AppColors.muted(context)
+                              .withValues(alpha: 0.1),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
@@ -255,9 +264,8 @@ class _ReminderFormScreenState extends ConsumerState<ReminderFormScreen> {
                         _entityName.isEmpty ? 'Select an entity' : _entityName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
                     Icon(

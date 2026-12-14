@@ -16,6 +16,7 @@ import '../../../shared/models/organization.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../entities/presentation/entity_form_screen.dart';
+import '../data/payment_mode_repository.dart';
 import 'organization_screen.dart';
 
 class TransactionFormScreen extends ConsumerStatefulWidget {
@@ -42,7 +43,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   final _location = TextEditingController();
 
   late TransactionType _type;
-  PaymentMode _mode = PaymentMode.cash;
+  String _paymentModeKey = PaymentMode.cash.name;
   DateTime _date = AppDate.today();
   TimeOfDay _time = TimeOfDay.now();
   EntityLedger? _selected;
@@ -82,7 +83,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
             .getById(widget.transactionId!);
         if (transaction != null) {
           _type = transaction.type;
-          _mode = transaction.paymentMode;
+          _paymentModeKey = transaction.paymentModeStorageKey;
           _date = transaction.date;
           final parts = transaction.time.split(':');
           _time = TimeOfDay(
@@ -578,7 +579,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           entityId: entityId,
           type: _type,
           amountPaise: amountPaise,
-          paymentMode: _mode,
+          paymentModeKey: _paymentModeKey,
           date: _date,
           time: time,
           description: _description.text,
@@ -595,7 +596,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           entityId: entityId,
           type: _type,
           amountPaise: amountPaise,
-          paymentMode: _mode,
+          paymentModeKey: _paymentModeKey,
           date: _date,
           time: time,
           description: _description.text,
@@ -802,13 +803,77 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                       avatar: Icon(
                         mode.icon,
                         size: 16,
-                        color: _mode == mode
+                        color: _paymentModeKey == mode.name
                             ? Theme.of(context).colorScheme.primary
                             : AppColors.muted(context),
                       ),
-                      selected: _mode == mode,
-                      onSelected: (_) => setState(() => _mode = mode),
+                      selected: _paymentModeKey == mode.name,
+                      onSelected: (_) =>
+                          setState(() => _paymentModeKey = mode.name),
                     ),
+                  for (final mode
+                      in ref.watch(customPaymentModesProvider).value ??
+                          const <CustomPaymentMode>[])
+                    ChoiceChip(
+                      label: Text(mode.displayName),
+                      avatar: Icon(
+                        Icons.payments_outlined,
+                        size: 16,
+                        color: _paymentModeKey == mode.displayName
+                            ? Theme.of(context).colorScheme.primary
+                            : AppColors.muted(context),
+                      ),
+                      selected: _paymentModeKey == mode.displayName,
+                      onSelected: (_) =>
+                          setState(() => _paymentModeKey = mode.displayName),
+                    ),
+                  ActionChip(
+                    avatar: const Icon(Icons.add_rounded, size: 16),
+                    label: const Text('Add mode'),
+                    onPressed: () async {
+                      final controller = TextEditingController();
+                      final saved = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('New payment mode'),
+                          content: TextField(
+                            controller: controller,
+                            autofocus: true,
+                            maxLength: 30,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(
+                              labelText: 'Mode name',
+                              hintText: 'e.g. Wallet, Paytm',
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, false),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('Save'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (saved != true || !mounted) return;
+                      final name = controller.text.trim();
+                      if (name.isEmpty) return;
+                      try {
+                        final key = await ref
+                            .read(paymentModeRepositoryProvider)
+                            .resolveOrCreate(name);
+                        ref.read(dataRevisionProvider.notifier).bump();
+                        if (!mounted) return;
+                        setState(() => _paymentModeKey = key);
+                      } catch (e) {
+                        if (!context.mounted) return;
+                        showAppSnackBar(context, '$e', error: true);
+                      }
+                    },
+                  ),
                 ],
               ),
               const SizedBox(height: 20),

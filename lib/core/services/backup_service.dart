@@ -28,6 +28,7 @@ class RestoreResult {
     required this.reminders,
     this.categories = 0,
     this.tags = 0,
+    this.paymentModes = 0,
     required this.preRestoreBackupPath,
   });
 
@@ -37,6 +38,7 @@ class RestoreResult {
   final int reminders;
   final int categories;
   final int tags;
+  final int paymentModes;
   final String? preRestoreBackupPath;
 }
 
@@ -85,6 +87,7 @@ class BackupService {
         'transaction_tags',
         orderBy: 'transaction_id ASC, tag_id ASC',
       ),
+      'payment_modes': await db.query('payment_modes', orderBy: 'id ASC'),
     };
 
     // Copy attachment files into the archive and make every stored path
@@ -125,6 +128,7 @@ class BackupService {
       'categories': tables['categories']!.length,
       'tags': tables['tags']!.length,
       'transactionTags': tables['transaction_tags']!.length,
+      'paymentModes': tables['payment_modes']!.length,
     };
 
     final manifest = <String, Object?>{
@@ -257,6 +261,7 @@ class BackupService {
       'categories',
       'tags',
       'transaction_tags',
+      'payment_modes',
     ]) {
       tables[key] = _readRows(tablesValue[key]);
     }
@@ -314,6 +319,7 @@ class BackupService {
       await txn.delete('transactions');
       await txn.delete('tags');
       await txn.delete('categories');
+      await txn.delete('payment_modes');
       await txn.delete('entities');
       await txn.delete('activity_logs');
       await txn.delete('profiles');
@@ -327,6 +333,9 @@ class BackupService {
       }
       for (final row in tables['tags']!) {
         await _insertRestored(txn, 'tags', row);
+      }
+      for (final row in tables['payment_modes']!) {
+        await _insertRestored(txn, 'payment_modes', row);
       }
       for (final row in tables['entities']!) {
         await _insertRestored(txn, 'entities', row);
@@ -383,6 +392,7 @@ class BackupService {
       reminders: tables['reminders']!.length,
       categories: tables['categories']!.length,
       tags: tables['tags']!.length,
+      paymentModes: tables['payment_modes']!.length,
       preRestoreBackupPath: safetyPath,
     );
   }

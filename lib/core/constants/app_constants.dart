@@ -12,7 +12,7 @@ class AppConstants {
 
   /// SQLite database file name and schema version.
   static const String databaseName = 'namu.db';
-  static const int databaseVersion = 6;
+  static const int databaseVersion = 7;
 
   /// Documented backup format identifiers.
   static const String backupFormat = 'namu-backup';

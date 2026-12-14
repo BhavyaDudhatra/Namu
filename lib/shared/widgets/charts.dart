@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/app_date.dart';
 import '../../core/utils/money.dart';
-import '../models/enums.dart';
 import '../models/overdue.dart';
 import '../models/report_data.dart';
 
@@ -45,18 +44,17 @@ class MonthlySendReceiveChart extends StatelessWidget {
                       enabled: true,
                       touchTooltipData: BarTouchTooltipData(
                         getTooltipColor: (_) => AppColors.ink,
-                        getTooltipItem:
-                            (group, groupIndex, rod, rodIndex) =>
-                                BarTooltipItem(
-                                  rod.toY <= 0
-                                      ? ''
-                                      : Money.format((rod.toY * 100).round()),
-                                  const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
+                        getTooltipItem: (group, groupIndex, rod, rodIndex) =>
+                            BarTooltipItem(
+                              rod.toY <= 0
+                                  ? ''
+                                  : Money.format((rod.toY * 100).round()),
+                              const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                       ),
                     ),
                     titlesData: FlTitlesData(
@@ -81,7 +79,9 @@ class MonthlySendReceiveChart extends StatelessWidget {
                             return Padding(
                               padding: const EdgeInsets.only(top: 7),
                               child: Text(
-                                AppDate.monthLabel(points[index].month).split(' ').first,
+                                AppDate.monthLabel(points[index].month)
+                                    .split(' ')
+                                    .first,
                                 style: Theme.of(context).textTheme.labelSmall
                                     ?.copyWith(
                                       color: AppColors.muted(context),
@@ -179,7 +179,10 @@ class DailyActivityChart extends StatelessWidget {
                     sideTitles: SideTitles(
                       showTitles: true,
                       reservedSize: 24,
-                      interval: math.max(1, (points.length / 4).floorToDouble()),
+                      interval: math.max(
+                        1,
+                        (points.length / 4).floorToDouble(),
+                      ),
                       getTitlesWidget: (value, meta) {
                         final index = value.toInt();
                         if (index < 0 || index >= points.length) {
@@ -206,7 +209,10 @@ class DailyActivityChart extends StatelessWidget {
                   LineChartBarData(
                     spots: [
                       for (var index = 0; index < points.length; index++)
-                        FlSpot(index.toDouble(), points[index].count.toDouble()),
+                        FlSpot(
+                          index.toDouble(),
+                          points[index].count.toDouble(),
+                        ),
                     ],
                     isCurved: true,
                     curveSmoothness: 0.28,
@@ -219,12 +225,10 @@ class DailyActivityChart extends StatelessWidget {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Theme.of(
-                            context,
-                          ).colorScheme.primary.withValues(alpha: 0.20),
-                          Theme.of(
-                            context,
-                          ).colorScheme.primary.withValues(alpha: 0.01),
+                          Theme.of(context).colorScheme.primary
+                              .withValues(alpha: 0.20),
+                          Theme.of(context).colorScheme.primary
+                              .withValues(alpha: 0.01),
                         ],
                       ),
                     ),
@@ -232,9 +236,7 @@ class DailyActivityChart extends StatelessWidget {
                 ],
               ),
             )
-          : _ChartEmpty(
-              message: 'Your transaction activity will appear here.',
-            ),
+          : _ChartEmpty(message: 'Your transaction activity will appear here.'),
     );
   }
 }
@@ -308,7 +310,7 @@ class PaymentModeDonut extends StatelessWidget {
                       const SizedBox(width: 7),
                       Expanded(
                         child: Text(
-                          modes[index].mode.label,
+                          modes[index].label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall,
@@ -404,9 +406,8 @@ class AgingBucketsChart extends StatelessWidget {
                 child: Text(
                   Money.compact(summary.amountFor(bucket)),
                   textAlign: TextAlign.right,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
             ],
@@ -416,10 +417,8 @@ class AgingBucketsChart extends StatelessWidget {
             child: Text(
               '${summary.countFor(bucket)} '
               '${summary.countFor(bucket) == 1 ? 'entry' : 'entries'}',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: AppColors.muted(context),
-                fontSize: 9.5,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: AppColors.muted(context), fontSize: 9.5),
             ),
           ),
         ],
@@ -441,10 +440,8 @@ class _ChartEmpty extends StatelessWidget {
         child: Text(
           message,
           textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: AppColors.muted(context),
-            height: 1.4,
-          ),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: AppColors.muted(context), height: 1.4),
         ),
       ),
     );
@@ -477,9 +474,8 @@ class _Legend extends StatelessWidget {
               const SizedBox(width: 6),
               Text(
                 item.label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: AppColors.muted(context),
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: AppColors.muted(context)),
               ),
             ],
           ),
@@ -494,4 +490,3 @@ class _LegendItem {
   final String label;
   final Color color;
 }
-

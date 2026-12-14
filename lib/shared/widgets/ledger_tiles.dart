@@ -31,11 +31,9 @@ class TransactionTile extends StatelessWidget {
     final color = sent
         ? AppColors.negative(context)
         : AppColors.positive(context);
-    final icon = sent
-        ? Icons.north_east_rounded
-        : Icons.south_west_rounded;
+    final icon = sent ? Icons.north_east_rounded : Icons.south_west_rounded;
     final subtitleParts = <String>[
-      transaction.paymentMode.label,
+      transaction.paymentModeLabel,
       if (transaction.location?.trim().isNotEmpty ?? false)
         transaction.location!.trim(),
       if (showDate) AppDate.displayDate(transaction.date),
@@ -45,10 +43,7 @@ class TransactionTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: dense ? 9 : 12,
-        ),
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: dense ? 9 : 12),
         child: Row(
           children: [
             Container(
@@ -105,9 +100,8 @@ class TransactionTile extends StatelessWidget {
                       transaction.amountPaise,
                       showSign: true,
                       color: color,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 3),
                     Text(
@@ -221,17 +215,14 @@ class EntityTile extends StatelessWidget {
                     MoneyText(
                       ledger.outstandingPaise.abs(),
                       color: statusColor,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 3),
                     Text(
                       ledger.status.shortLabel,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: statusColor,
-                        fontSize: 10,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: statusColor, fontSize: 10),
                     ),
                   ],
                 ),

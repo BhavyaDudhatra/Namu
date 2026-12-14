@@ -20,6 +20,7 @@ import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/export_sheet.dart';
 import '../../security/presentation/pin_setup_screen.dart';
 import '../../transactions/presentation/organization_screen.dart';
+import '../../transactions/presentation/payment_modes_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -113,6 +114,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => const OrganizationScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.payments_outlined),
+                    title: const Text('Payment modes'),
+                    subtitle: const Text(
+                      'Manage custom modes used in transactions',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const PaymentModesScreen(),
                       ),
                     ),
                   ),
@@ -379,6 +397,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ref.read(entityRepositoryProvider),
         ref.read(transactionRepositoryProvider),
         ref.read(organizationRepositoryProvider),
+        ref.read(paymentModeRepositoryProvider),
       );
       final result = await service.import(bytes);
       ref.read(dataRevisionProvider.notifier).bump();

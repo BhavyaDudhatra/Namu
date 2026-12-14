@@ -118,11 +118,11 @@ class LedgerEntity {
       email: map['email'] as String?,
       address: map['address'] as String?,
       notes: map['notes'] as String?,
-      openingBalancePaise:
-          (map['opening_balance_paise'] as num?)?.toInt() ?? 0,
+      openingBalancePaise: (map['opening_balance_paise'] as num?)?.toInt() ?? 0,
       openingBalanceType: openingBalanceTypeFromDb(map['opening_balance_type']),
-      creditLimitPaise:
-          (storedLimit == null || storedLimit <= 0) ? null : storedLimit,
+      creditLimitPaise: (storedLimit == null || storedLimit <= 0)
+          ? null
+          : storedLimit,
       isArchived: ((map['is_archived'] as num?)?.toInt() ?? 0) == 1,
       createdAt:
           DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??
@@ -166,19 +166,22 @@ class EntityLedger {
   });
 
   final LedgerEntity entity;
+
   /// All money sent (including non-recoverable gifts/expenses).
   final int totalSentPaise;
+
   /// Only sent money the user expects back. Used for balance calculations.
   final int recoverableSentPaise;
   final int totalReceivedPaise;
   final int transactionCount;
+
   /// Receives explicitly linked to a recoverable send. A receive is never
   /// silently treated as a repayment.
   final int allocatedRepaymentPaise;
   final DateTime? lastTransactionDate;
 
-  int get nonRecoverableSentPaise => FinanceService.instance
-      .nonRecoverableExpensePaise(
+  int get nonRecoverableSentPaise =>
+      FinanceService.instance.nonRecoverableExpensePaise(
         totalSentPaise: totalSentPaise,
         recoverableSentPaise: recoverableSentPaise,
       );
@@ -188,10 +191,10 @@ class EntityLedger {
   /// Formula: opening (signed) + recoverable sends - all receives.
   /// Non-recoverable sent amounts (gifts/expenses) are intentionally excluded.
   int get outstandingPaise => FinanceService.instance.netBalancePaise(
-        signedOpeningBalancePaise: entity.signedOpeningBalancePaise,
-        recoverableSentPaise: recoverableSentPaise,
-        totalReceivedPaise: totalReceivedPaise,
-      );
+    signedOpeningBalancePaise: entity.signedOpeningBalancePaise,
+    recoverableSentPaise: recoverableSentPaise,
+    totalReceivedPaise: totalReceivedPaise,
+  );
 
   /// Alias used by settlement/report screens: this is the entity's net money
   /// position, not the amount still tied to a specific recoverable send.
@@ -223,9 +226,11 @@ class EntityLedger {
 
   int get outstandingToGetPaise => outstandingPaise > 0 ? outstandingPaise : 0;
 
-  int get outstandingToGivePaise => outstandingPaise < 0 ? -outstandingPaise : 0;
+  int get outstandingToGivePaise =>
+      outstandingPaise < 0 ? -outstandingPaise : 0;
 
-  BalanceStatus get status => FinanceService.instance.statusFrom(outstandingPaise);
+  BalanceStatus get status =>
+      FinanceService.instance.statusFrom(outstandingPaise);
 
   bool get isSettled => outstandingPaise == 0;
 

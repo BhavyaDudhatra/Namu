@@ -38,8 +38,8 @@ class _LockScreenState extends ConsumerState<LockScreen> {
     if (!mounted) return;
     setState(() => _biometricAvailable = available);
     if (!available) return;
-    final authenticated =
-        await SecurityService.instance.authenticateBiometric();
+    final authenticated = await SecurityService.instance
+        .authenticateBiometric();
     if (!mounted) return;
     if (authenticated) {
       ref.read(appLockProvider.notifier).unlock();
@@ -198,9 +198,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
                               const SizedBox(width: 14),
                             ],
                             _UnlockButton(
-                              enabled:
-                                  _pin.length >= _minDigits &&
-                                  !_checking,
+                              enabled: _pin.length >= _minDigits && !_checking,
                               checking: _checking,
                               onPressed: _submit,
                             ),
@@ -229,11 +227,7 @@ class _LockScreenState extends ConsumerState<LockScreen> {
 }
 
 class _Dots extends StatelessWidget {
-  const _Dots({
-    required this.length,
-    required this.max,
-    required this.error,
-  });
+  const _Dots({required this.length, required this.max, required this.error});
 
   final int length;
   final int max;
@@ -333,11 +327,7 @@ class _Keypad extends StatelessWidget {
 }
 
 class _Key extends StatelessWidget {
-  const _Key({
-    required this.child,
-    required this.onTap,
-    required this.enabled,
-  });
+  const _Key({required this.child, required this.onTap, required this.enabled});
 
   final Widget child;
   final VoidCallback onTap;

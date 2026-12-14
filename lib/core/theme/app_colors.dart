@@ -43,9 +43,7 @@ class AppColors {
       : const Color(0xFFB84F38);
 
   static Color muted(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark
-      ? darkInkMuted
-      : inkMuted;
+      Theme.of(context).brightness == Brightness.dark ? darkInkMuted : inkMuted;
 
   static Color card(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? darkSurface : surface;

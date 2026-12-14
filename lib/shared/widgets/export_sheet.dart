@@ -28,17 +28,13 @@ Future<void> showExportOptions(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            Text(title, style: Theme.of(context).textTheme.titleLarge),
             if (subtitle != null) ...[
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted(context),
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(context)),
               ),
             ],
             const SizedBox(height: 18),
@@ -75,10 +71,7 @@ Future<void> showExportOptions(
       }
     } else {
       final path = await FileDeliveryService.writeToExports(bytes, fileName);
-      await FileDeliveryService.shareFile(
-        path: path,
-        subject: 'NAMU · $title',
-      );
+      await FileDeliveryService.shareFile(path: path, subject: 'NAMU · $title');
     }
   } catch (error) {
     if (context.mounted) {
@@ -124,9 +117,8 @@ class _ExportAction extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.primary.withValues(alpha: 0.10),
+                  color: Theme.of(context).colorScheme.primary
+                      .withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
@@ -142,16 +134,14 @@ class _ExportAction extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.muted(context),
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.muted(context)),
                     ),
                   ],
                 ),

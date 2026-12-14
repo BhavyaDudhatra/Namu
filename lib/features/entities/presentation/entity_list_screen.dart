@@ -50,9 +50,9 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
           ),
           IconButton(
             tooltip: 'Settings',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
             icon: const Icon(Icons.settings_outlined),
           ),
           const SizedBox(width: 6),
@@ -116,9 +116,8 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
                     label: 'Archived',
                     icon: Icons.archive_outlined,
                     selected: _includeArchived,
-                    onTap: () => setState(
-                      () => _includeArchived = !_includeArchived,
-                    ),
+                    onTap: () =>
+                        setState(() => _includeArchived = !_includeArchived),
                   ),
                 ],
               ),
@@ -214,19 +213,16 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
   }
 
   void _openCreate() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const EntityFormScreen()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const EntityFormScreen()));
   }
 
   void _openDetail(EntityLedger ledger) {
     final id = ledger.entity.id;
     if (id == null) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EntityDetailScreen(entityId: id),
-      ),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => EntityDetailScreen(entityId: id)));
   }
 }
 
@@ -319,16 +315,14 @@ class _TotalsStrip extends StatelessWidget {
               children: [
                 Text(
                   'Accounts',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppColors.muted(context),
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: AppColors.muted(context)),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   '${ledgers.length}',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ],
             ),
@@ -357,10 +351,8 @@ class _StripValue extends StatelessWidget {
       children: [
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: color,
-            fontWeight: FontWeight.w600,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: color, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 2),
         FittedBox(
@@ -368,10 +360,8 @@ class _StripValue extends StatelessWidget {
           alignment: Alignment.centerLeft,
           child: Text(
             Money.format(value),
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(fontWeight: FontWeight.w700, color: color),
           ),
         ),
       ],

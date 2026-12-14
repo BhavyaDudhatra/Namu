@@ -97,9 +97,7 @@ class AppDate {
     final parts = key.split('-');
     final year = int.tryParse(parts.first) ?? DateTime.now().year;
     final month = parts.length > 1 ? int.tryParse(parts[1]) ?? 1 : 1;
-    return endOfMonth
-        ? DateTime(year, month + 1, 0)
-        : DateTime(year, month, 1);
+    return endOfMonth ? DateTime(year, month + 1, 0) : DateTime(year, month, 1);
   }
 
   static List<DateTime> lastMonths(int count, {DateTime? from}) {

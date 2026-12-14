@@ -16,8 +16,7 @@ class AppGate extends ConsumerStatefulWidget {
   ConsumerState<AppGate> createState() => _AppGateState();
 }
 
-class _AppGateState extends ConsumerState<AppGate>
-    with WidgetsBindingObserver {
+class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
@@ -123,7 +122,10 @@ class _SplashScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(999),

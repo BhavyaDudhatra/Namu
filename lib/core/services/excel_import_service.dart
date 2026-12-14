@@ -7,6 +7,7 @@ import '../../shared/models/ledger_entity.dart';
 import '../../shared/models/ledger_transaction.dart';
 import '../../features/entities/data/entity_repository.dart';
 import '../../features/transactions/data/organization_repository.dart';
+import '../../features/transactions/data/payment_mode_repository.dart';
 import '../../features/transactions/data/transaction_repository.dart';
 import '../utils/app_date.dart';
 import '../utils/money.dart';
@@ -37,11 +38,17 @@ class ExcelImportResult {
 /// (same entity, type, amount, date, time, description, location) are skipped
 /// so importing the same file twice is safe.
 class ExcelImportService {
-  ExcelImportService(this._entities, this._transactions, [this._organization]);
+  ExcelImportService(
+    this._entities,
+    this._transactions, [
+    this._organization,
+    this._paymentModes,
+  ]);
 
   final EntityRepository _entities;
   final TransactionRepository _transactions;
   final OrganizationRepository? _organization;
+  final PaymentModeRepository? _paymentModes;
 
   Future<ExcelImportResult> import(Uint8List bytes) async {
     final Excel excel;
@@ -127,7 +134,8 @@ class ExcelImportService {
           messages.add('Row $rowNumber: time is not valid.');
           continue;
         }
-        final mode = _parseMode(_value(row, map['payment mode']));
+        final modeRaw = _value(row, map['payment mode']).trim();
+        final modeKey = await _resolveModeKey(modeRaw);
         final description = _value(row, map['description']).trim();
         final location = _value(row, map['location']).trim();
 
@@ -190,7 +198,7 @@ class ExcelImportService {
           entityId: entityId,
           type: transactionType,
           amountPaise: amountPaise,
-          paymentMode: mode,
+          paymentModeKey: modeKey,
           date: date,
           time: time,
           description: description.isEmpty ? null : description,
@@ -321,27 +329,31 @@ class ExcelImportService {
     return TransactionType.send;
   }
 
-  static PaymentMode _parseMode(String value) {
-    final normalized = value.toLowerCase().trim();
+  Future<String> _resolveModeKey(String value) async {
+    final normalized = value.trim();
+    if (normalized.isEmpty) return PaymentMode.other.name;
     for (final mode in PaymentMode.values) {
-      if (mode.name.toLowerCase() == normalized ||
-          mode.label.toLowerCase() == normalized) {
-        return mode;
+      if (mode.name.toLowerCase() == normalized.toLowerCase() ||
+          mode.label.toLowerCase() == normalized.toLowerCase()) {
+        return mode.name;
       }
     }
-    if (normalized.contains('upi') || normalized.contains('gpay')) {
-      return PaymentMode.upi;
+    final lower = normalized.toLowerCase();
+    if (lower.contains('upi') || lower.contains('gpay')) {
+      return PaymentMode.upi.name;
     }
-    if (normalized.contains('bank') || normalized.contains('neft')) {
-      return PaymentMode.bankTransfer;
+    if (lower.contains('bank') || lower.contains('neft')) {
+      return PaymentMode.bankTransfer.name;
     }
-    if (normalized.contains('debit')) return PaymentMode.debitCard;
-    if (normalized.contains('credit')) return PaymentMode.creditCard;
-    if (normalized.contains('cheque') || normalized.contains('check')) {
-      return PaymentMode.cheque;
+    if (lower.contains('debit')) return PaymentMode.debitCard.name;
+    if (lower.contains('credit')) return PaymentMode.creditCard.name;
+    if (lower.contains('cheque') || lower.contains('check')) {
+      return PaymentMode.cheque.name;
     }
-    if (normalized.contains('cash')) return PaymentMode.cash;
-    return PaymentMode.other;
+    if (lower.contains('cash')) return PaymentMode.cash.name;
+    final repo = _paymentModes;
+    if (repo != null) return repo.resolveOrCreate(normalized);
+    return normalized;
   }
 
   static int? _parseAmount(String value) {

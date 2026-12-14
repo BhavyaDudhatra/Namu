@@ -8,6 +8,7 @@ import '../../../core/utils/validators.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/filters.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../data/payment_mode_repository.dart';
 
 /// Opens the full filtering sheet for the transaction history.
 Future<void> showTransactionFilterSheet(BuildContext context, WidgetRef ref) {
@@ -32,7 +33,7 @@ class _TransactionFilterSheetState
     extends ConsumerState<_TransactionFilterSheet> {
   TransactionType? _type;
   EntityType? _entityType;
-  PaymentMode? _mode;
+  String? _modeKey;
   int? _categoryId;
   int? _tagId;
   DateTime? _dateFrom;
@@ -47,7 +48,7 @@ class _TransactionFilterSheetState
     final filter = ref.read(transactionFilterProvider);
     _type = filter.transactionType;
     _entityType = filter.entityType;
-    _mode = filter.paymentMode;
+    _modeKey = filter.paymentModeKey ?? filter.paymentMode?.name;
     _categoryId = filter.categoryId;
     _tagId = filter.tagId;
     _dateFrom = filter.dateFrom;
@@ -95,7 +96,8 @@ class _TransactionFilterSheetState
             entityType: _entityType,
             entityId: current.entityId,
             transactionType: _type,
-            paymentMode: _mode,
+            paymentMode: null,
+            paymentModeKey: _modeKey,
             categoryId: _categoryId,
             tagId: _tagId,
             dateFrom: _dateFrom,
@@ -160,14 +162,23 @@ class _TransactionFilterSheetState
             children: [
               ChoiceChip(
                 label: const Text('All'),
-                selected: _mode == null,
-                onSelected: (_) => setState(() => _mode = null),
+                selected: _modeKey == null,
+                onSelected: (_) => setState(() => _modeKey = null),
               ),
               for (final mode in PaymentMode.values)
                 ChoiceChip(
                   label: Text(mode.label),
-                  selected: _mode == mode,
-                  onSelected: (_) => setState(() => _mode = mode),
+                  selected: _modeKey == mode.name,
+                  onSelected: (_) => setState(() => _modeKey = mode.name),
+                ),
+              for (final mode
+                  in ref.watch(customPaymentModesProvider).value ??
+                      const <CustomPaymentMode>[])
+                ChoiceChip(
+                  label: Text(mode.displayName),
+                  selected: _modeKey == mode.displayName,
+                  onSelected: (_) =>
+                      setState(() => _modeKey = mode.displayName),
                 ),
             ],
           ),

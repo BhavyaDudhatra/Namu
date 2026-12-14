@@ -294,7 +294,10 @@ void main() {
       await db.delete('entities');
       await entities.create(rahul(name: 'Temporary'));
 
-      final result = await service.restore(bytes: bytes, makeSafetyBackup: false);
+      final result = await service.restore(
+        bytes: bytes,
+        makeSafetyBackup: false,
+      );
       expect(result.entities, 1);
       expect(result.transactions, 1);
       expect(result.reminders, 1);
@@ -350,9 +353,8 @@ void main() {
       expect(counts['receivableAllocations'], 1);
 
       await AppDatabase.instance.clearAllData();
-      final clearedAllocations =
-          await (await AppDatabase.instance.database)
-              .query('receivable_allocations');
+      final clearedAllocations = await (await AppDatabase.instance.database)
+          .query('receivable_allocations');
       expect(clearedAllocations, isEmpty);
 
       await service.restore(bytes: bytes, makeSafetyBackup: false);

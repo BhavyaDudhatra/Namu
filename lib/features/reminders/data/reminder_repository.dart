@@ -185,13 +185,7 @@ class ReminderRepository {
     final parts = notificationTime.split(':');
     final hour = int.tryParse(parts.first) ?? 9;
     final minute = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
-    final at = DateTime(
-      dueDate.year,
-      dueDate.month,
-      dueDate.day,
-      hour,
-      minute,
-    );
+    final at = DateTime(dueDate.year, dueDate.month, dueDate.day, hour, minute);
     final amountLabel = amountPaise > 0 ? ' ${Money.format(amountPaise)}' : '';
     final note = (notes ?? '').trim();
     final body = note.isEmpty

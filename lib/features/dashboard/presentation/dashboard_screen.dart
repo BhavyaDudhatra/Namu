@@ -166,10 +166,10 @@ class DashboardScreen extends ConsumerWidget {
                   onAction: data.overdueSummary == null
                       ? null
                       : () => Navigator.of(context).push(
-                        MaterialPageRoute(
-                          builder: (_) => const OverdueScreen(),
+                          MaterialPageRoute(
+                            builder: (_) => const OverdueScreen(),
+                          ),
                         ),
-                      ),
                 ),
                 _OverdueSummarySection(data: data),
                 SectionTitle(
@@ -180,9 +180,7 @@ class DashboardScreen extends ConsumerWidget {
                       : 'See all',
                   onAction: data.recentTransactions.isEmpty
                       ? null
-                      : () => ref
-                            .read(selectedTabProvider.notifier)
-                            .select(2),
+                      : () => ref.read(selectedTabProvider.notifier).select(2),
                 ),
                 AppCard(
                   padding: const EdgeInsets.symmetric(vertical: 4),
@@ -205,12 +203,13 @@ class DashboardScreen extends ConsumerWidget {
                         )
                       : Column(
                           children: [
-                            for (var i = 0;
-                                i < data.recentTransactions.length;
-                                i++) ...[
+                            for (
+                              var i = 0;
+                              i < data.recentTransactions.length;
+                              i++
+                            ) ...[
                               TransactionTile(
-                                transaction:
-                                    data.recentTransactions[i],
+                                transaction: data.recentTransactions[i],
                                 onTap: () => _openTransaction(
                                   context,
                                   data.recentTransactions[i],
@@ -234,23 +233,17 @@ class DashboardScreen extends ConsumerWidget {
                   title: 'Send vs receive',
                   subtitle: 'Last ${AppConstants.chartMonthCount} months',
                 ),
-                AppCard(
-                  child: MonthlySendReceiveChart(points: data.monthly),
-                ),
+                AppCard(child: MonthlySendReceiveChart(points: data.monthly)),
                 const SectionTitle(
                   title: 'Activity',
                   subtitle: 'Transactions over the last 14 days',
                 ),
-                AppCard(
-                  child: DailyActivityChart(points: data.activity),
-                ),
+                AppCard(child: DailyActivityChart(points: data.activity)),
                 const SectionTitle(
                   title: 'Payment modes',
                   subtitle: 'How money moves across your ledger',
                 ),
-                AppCard(
-                  child: PaymentModeDonut(modes: data.paymentModes),
-                ),
+                AppCard(child: PaymentModeDonut(modes: data.paymentModes)),
               ],
             ),
           ),
@@ -327,9 +320,7 @@ void showQuickActionsSheet(BuildContext context, WidgetRef ref) {
               onTap: () {
                 Navigator.pop(sheetContext);
                 Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const EntityFormScreen(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const EntityFormScreen()),
                 );
               },
             ),
@@ -459,10 +450,7 @@ class _BalanceHero extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              Container(
-                height: 1,
-                color: Colors.white.withValues(alpha: 0.16),
-              ),
+              Container(height: 1, color: Colors.white.withValues(alpha: 0.16)),
               const SizedBox(height: 13),
               Row(
                 children: [
@@ -583,11 +571,9 @@ class _QuickActionsRow extends StatelessWidget {
             icon: Icons.person_add_alt_1_rounded,
             label: 'Add entity',
             color: AppColors.gold,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const EntityFormScreen(),
-              ),
-            ),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const EntityFormScreen())),
           ),
         ),
       ],
@@ -630,9 +616,8 @@ class _QuickAction extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -697,18 +682,15 @@ class _MetricCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               isMoney ? Money.format(value ?? 0) : (valueText ?? ''),
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
           const SizedBox(height: 3),
           Text(
             caption,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: AppColors.muted(context),
-              fontSize: 10,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: AppColors.muted(context), fontSize: 10),
           ),
         ],
       ),
@@ -730,7 +712,8 @@ class _OverdueSummarySection extends StatelessWidget {
           compact: true,
           icon: Icons.verified_rounded,
           title: 'No outstanding recoverables',
-          message: 'Recoverable sends still waiting to be returned will '
+          message:
+              'Recoverable sends still waiting to be returned will '
               'appear here with their overdue age.',
         ),
       );
@@ -748,7 +731,8 @@ class _OverdueSummarySection extends StatelessWidget {
                 value: data.totalOverduePaise,
                 icon: Icons.warning_amber_rounded,
                 color: AppColors.danger,
-                caption: '${data.overdueTransactionCount} transactions · '
+                caption:
+                    '${data.overdueTransactionCount} transactions · '
                     '${data.overdueEntityCount} entities',
               ),
             ),
@@ -796,17 +780,15 @@ class _OverdueSummarySection extends StatelessWidget {
                     children: [
                       Text(
                         'Oldest overdue: ${oldest.entityName}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         '${oldest.daysOverdue} days · '
                         '${Money.format(oldest.outstandingPaise)}',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.muted(context),
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: AppColors.muted(context)),
                       ),
                     ],
                   ),
@@ -820,7 +802,8 @@ class _OverdueSummarySection extends StatelessWidget {
           const SizedBox(height: 10),
           InfoBanner(
             icon: Icons.event_busy_outlined,
-            message: '${summary.passedExpectedReturns.length} expected return '
+            message:
+                '${summary.passedExpectedReturns.length} expected return '
                 'date${summary.passedExpectedReturns.length == 1 ? '' : 's'} '
                 'passed. Review the overdue list.',
             color: AppColors.warning,
@@ -830,7 +813,8 @@ class _OverdueSummarySection extends StatelessWidget {
           const SizedBox(height: 10),
           InfoBanner(
             icon: Icons.credit_card_off_outlined,
-            message: '${summary.creditLimitWarnings.length} entity limit'
+            message:
+                '${summary.creditLimitWarnings.length} entity limit'
                 '${summary.creditLimitWarnings.length == 1 ? '' : 's'} exceeded '
                 '(warning only).',
             color: AppColors.warning,
@@ -849,9 +833,9 @@ class _ReminderCallout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppCard(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const RemindersScreen()),
-      ),
+      onTap: () =>
+          Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const RemindersScreen())),
       padding: const EdgeInsets.all(14),
       child: Row(
         children: [
@@ -877,24 +861,19 @@ class _ReminderCallout extends StatelessWidget {
                   count == 1
                       ? '1 payment reminder is pending'
                       : '$count payment reminders are pending',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   'Reminders never change your ledger balance.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.muted(context),
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.muted(context)),
                 ),
               ],
             ),
           ),
-          Icon(
-            Icons.chevron_right_rounded,
-            color: AppColors.muted(context),
-          ),
+          Icon(Icons.chevron_right_rounded, color: AppColors.muted(context)),
         ],
       ),
     );
@@ -912,9 +891,8 @@ class _RemindersAction extends ConsumerWidget {
       children: [
         IconButton(
           tooltip: 'Reminders',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const RemindersScreen()),
-          ),
+          onPressed: () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const RemindersScreen())),
           icon: const Icon(Icons.notifications_none_rounded),
         ),
         if (count > 0)
@@ -951,9 +929,9 @@ class _SettingsAction extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: 'Settings',
-      onPressed: () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const SettingsScreen()),
-      ),
+      onPressed: () =>
+          Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
       icon: const Icon(Icons.settings_outlined),
     );
   }
@@ -1006,16 +984,14 @@ class _SheetAction extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       subtitle,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.muted(context),
-                      ),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.muted(context)),
                     ),
                   ],
                 ),
@@ -1036,9 +1012,7 @@ class _SheetAction extends StatelessWidget {
 void openEntity(BuildContext context, EntityLedger ledger) {
   final id = ledger.entity.id;
   if (id == null) return;
-  Navigator.of(context).push(
-    MaterialPageRoute(
-      builder: (_) => EntityDetailScreen(entityId: id),
-    ),
-  );
+  Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => EntityDetailScreen(entityId: id)));
 }

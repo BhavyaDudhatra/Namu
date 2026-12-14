@@ -130,9 +130,7 @@ class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_isEditing ? 'Edit entity' : 'Add entity'),
-      ),
+      appBar: AppBar(title: Text(_isEditing ? 'Edit entity' : 'Add entity')),
       body: SafeArea(
         bottom: false,
         child: Form(
@@ -247,9 +245,8 @@ class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
               Text(
                 'Applied exactly once. Your current balance is always '
                 'opening + sent − received.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted(context),
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(context)),
               ),
               const SizedBox(height: 12),
               Column(
@@ -295,9 +292,8 @@ class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
               Text(
                 'A soft warning ceiling for money expected back. Gifts and '
                 'expenses never count toward it, and it never blocks a send.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted(context),
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(context)),
               ),
               const SizedBox(height: 10),
               TextFormField(
@@ -337,10 +333,8 @@ class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
                 'Financial history is never deleted automatically. Entities '
                 'with transactions are archived instead of erased.',
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted(context),
-                  fontSize: 10.5,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(context), fontSize: 10.5),
               ),
             ],
           ),
@@ -352,9 +346,8 @@ class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
   Widget _sectionLabel(String label) {
     return Text(
       label,
-      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-        fontWeight: FontWeight.w700,
-      ),
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(fontWeight: FontWeight.w700),
     );
   }
 }
@@ -418,4 +411,3 @@ class _OpeningOption extends StatelessWidget {
     );
   }
 }
-

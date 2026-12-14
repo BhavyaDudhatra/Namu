@@ -110,9 +110,8 @@ class _PinSetupScreenState extends ConsumerState<PinSetupScreen> {
                     ? 'Choose a new PIN'
                     : 'Protect your ledger with a PIN',
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 6),
               Text(
@@ -120,10 +119,8 @@ class _PinSetupScreenState extends ConsumerState<PinSetupScreen> {
                 'The PIN is stored only on this device and is never uploaded '
                 'or included in backups.',
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted(context),
-                  height: 1.45,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(context), height: 1.45),
               ),
               const SizedBox(height: 24),
               if (widget.changeMode) ...[

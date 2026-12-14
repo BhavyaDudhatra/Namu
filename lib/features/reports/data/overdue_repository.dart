@@ -101,14 +101,12 @@ class OverdueRepository {
           );
     return {
       for (final row in rows)
-        (row['id'] as num).toInt(): (row['credit_limit_paise'] as num?)?.toInt(),
+        (row['id'] as num).toInt(): (row['credit_limit_paise'] as num?)
+            ?.toInt(),
     };
   }
 
-  Future<OverdueSummary> summary({
-    int? entityId,
-    DateTime? now,
-  }) async {
+  Future<OverdueSummary> summary({int? entityId, DateTime? now}) async {
     final reference = AppDate.dateOnly(now ?? DateTime.now());
     final items = await exposures(entityId: entityId, now: reference);
     final limits = await _creditLimits(entityId: entityId);
@@ -143,7 +141,9 @@ class OverdueRepository {
     List<RecoverableExposure> items,
     OverdueFilter filter,
   ) {
-    final from = filter.dateFrom == null ? null : AppDate.dateOnly(filter.dateFrom!);
+    final from = filter.dateFrom == null
+        ? null
+        : AppDate.dateOnly(filter.dateFrom!);
     final to = filter.dateTo == null ? null : AppDate.dateOnly(filter.dateTo!);
 
     final filtered = items.where((item) {
@@ -153,7 +153,8 @@ class OverdueRepository {
       if (filter.entityId != null && item.entityId != filter.entityId) {
         return false;
       }
-      if (filter.agingBucket != null && item.agingBucket != filter.agingBucket) {
+      if (filter.agingBucket != null &&
+          item.agingBucket != filter.agingBucket) {
         return false;
       }
       if (!_matchesDueFilter(item, filter.dueFilter)) return false;
@@ -175,19 +176,18 @@ class OverdueRepository {
       return true;
     }).toList();
 
-    filtered.sort((a, b) => switch (filter.sort) {
-      OverdueSort.oldestOverdue => _oldestOverdueCompare(a, b),
-      OverdueSort.highestOutstanding => _highestOutstandingCompare(a, b),
-      OverdueSort.entityName => _entityNameCompare(a, b),
-      OverdueSort.dueDate => _dueDateCompare(a, b),
-    });
+    filtered.sort(
+      (a, b) => switch (filter.sort) {
+        OverdueSort.oldestOverdue => _oldestOverdueCompare(a, b),
+        OverdueSort.highestOutstanding => _highestOutstandingCompare(a, b),
+        OverdueSort.entityName => _entityNameCompare(a, b),
+        OverdueSort.dueDate => _dueDateCompare(a, b),
+      },
+    );
     return filtered;
   }
 
-  bool _matchesDueFilter(
-    RecoverableExposure item,
-    OverdueDueFilter filter,
-  ) {
+  bool _matchesDueFilter(RecoverableExposure item, OverdueDueFilter filter) {
     return switch (filter) {
       OverdueDueFilter.all => true,
       OverdueDueFilter.overdue => item.isOverdue,
@@ -212,7 +212,9 @@ class OverdueRepository {
   }
 
   int _entityNameCompare(RecoverableExposure a, RecoverableExposure b) {
-    final name = a.entityName.toLowerCase().compareTo(b.entityName.toLowerCase());
+    final name = a.entityName.toLowerCase().compareTo(
+      b.entityName.toLowerCase(),
+    );
     if (name != 0) return name;
     return b.outstandingPaise.compareTo(a.outstandingPaise);
   }

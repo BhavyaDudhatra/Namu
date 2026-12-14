@@ -68,6 +68,8 @@ enum PaymentMode {
 }
 
 extension PaymentModeX on PaymentMode {
+  String get key => name;
+
   String get label => switch (this) {
     PaymentMode.cash => 'Cash',
     PaymentMode.upi => 'UPI',
@@ -89,12 +91,31 @@ extension PaymentModeX on PaymentMode {
   };
 }
 
-PaymentMode paymentModeFromDb(Object? value) {
-  return PaymentMode.values.firstWhere(
-    (mode) => mode.name == value,
-    orElse: () => PaymentMode.other,
-  );
+PaymentMode? builtInPaymentModeFromDb(Object? value) {
+  for (final mode in PaymentMode.values) {
+    if (mode.name == value) return mode;
+  }
+  return null;
 }
+
+PaymentMode paymentModeFromDb(Object? value) {
+  return builtInPaymentModeFromDb(value) ?? PaymentMode.other;
+}
+
+/// Resolves a stored payment mode key (built-in enum name or custom name).
+String paymentModeLabelFromKey(String key) {
+  final builtIn = builtInPaymentModeFromDb(key);
+  if (builtIn != null) return builtIn.label;
+  final trimmed = key.trim();
+  return trimmed.isEmpty ? 'Other' : trimmed;
+}
+
+IconData paymentModeIconFromKey(String key) {
+  final builtIn = builtInPaymentModeFromDb(key);
+  return builtIn?.icon ?? Icons.payments_outlined;
+}
+
+String normalizePaymentModeKey(String value) => value.trim();
 
 /// How the entity's balance looked before any transaction was recorded.
 enum OpeningBalanceType { none, get, give }

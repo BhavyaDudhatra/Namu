@@ -83,8 +83,7 @@ class FinanceService {
   DateTime? effectiveDueDate({
     required DateTime? dueDate,
     required DateTime? expectedReturnDate,
-  }) =>
-      dueDate ?? expectedReturnDate;
+  }) => dueDate ?? expectedReturnDate;
 
   AgingBucket agingBucket({
     required DateTime? dueDate,
@@ -92,7 +91,10 @@ class FinanceService {
     required DateTime now,
   }) {
     final days = daysPast(
-      date: effectiveDueDate(dueDate: dueDate, expectedReturnDate: expectedReturnDate),
+      date: effectiveDueDate(
+        dueDate: dueDate,
+        expectedReturnDate: expectedReturnDate,
+      ),
       now: now,
     );
     if (days <= 0) return AgingBucket.notDue;
@@ -187,7 +189,9 @@ class FinanceService {
   }) {
     final grouped = <int, List<RecoverableExposure>>{};
     for (final item in exposures) {
-      grouped.putIfAbsent(item.entityId, () => <RecoverableExposure>[]).add(item);
+      grouped
+          .putIfAbsent(item.entityId, () => <RecoverableExposure>[])
+          .add(item);
     }
     final result = grouped.entries.map((entry) {
       final items = entry.value;
@@ -203,8 +207,7 @@ class FinanceService {
           creditLimitPaise: creditLimits[entry.key],
         ),
       );
-    }).toList()
-      ..sort((a, b) => b.overduePaise.compareTo(a.overduePaise));
+    }).toList()..sort((a, b) => b.overduePaise.compareTo(a.overduePaise));
     return result;
   }
 
@@ -217,10 +220,7 @@ class FinanceService {
       today: today,
       exposures: exposures,
       aging: agingSummary(exposures),
-      entities: entityOverdueSummaries(
-        exposures,
-        creditLimits: creditLimits,
-      ),
+      entities: entityOverdueSummaries(exposures, creditLimits: creditLimits),
     );
   }
 

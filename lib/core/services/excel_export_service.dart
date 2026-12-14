@@ -154,7 +154,7 @@ class ExcelExportService {
         TextCellValue(transaction.entityType.label),
         TextCellValue(transaction.type.label),
         DoubleCellValue(transaction.amountPaise / 100),
-        TextCellValue(transaction.paymentMode.label),
+        TextCellValue(transaction.paymentModeLabel),
         TextCellValue(transaction.dateLabel),
         TextCellValue(transaction.time),
         TextCellValue(transaction.description ?? ''),

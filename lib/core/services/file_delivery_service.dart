@@ -31,10 +31,7 @@ class FileDeliveryService {
     }
   }
 
-  static Future<String> writeToExports(
-    Uint8List bytes,
-    String fileName,
-  ) async {
+  static Future<String> writeToExports(Uint8List bytes, String fileName) async {
     final docs = await getApplicationDocumentsDirectory();
     final dir = Directory(p.join(docs.path, 'exports'));
     if (!await dir.exists()) await dir.create(recursive: true);
@@ -50,20 +47,11 @@ class FileDeliveryService {
     String? text,
   }) async {
     await SharePlus.instance.share(
-      ShareParams(
-        files: [XFile(path)],
-        subject: subject,
-        text: text,
-      ),
+      ShareParams(files: [XFile(path)], subject: subject, text: text),
     );
   }
 
-  static Future<void> shareText({
-    required String text,
-    String? subject,
-  }) async {
-    await SharePlus.instance.share(
-      ShareParams(text: text, subject: subject),
-    );
+  static Future<void> shareText({required String text, String? subject}) async {
+    await SharePlus.instance.share(ShareParams(text: text, subject: subject));
   }
 }

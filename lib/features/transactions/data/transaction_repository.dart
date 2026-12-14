@@ -31,7 +31,8 @@ class TransactionRepository {
     required int entityId,
     required TransactionType type,
     required int amountPaise,
-    required PaymentMode paymentMode,
+    PaymentMode? paymentMode,
+    String? paymentModeKey,
     required DateTime date,
     required String time,
     String? description,
@@ -50,12 +51,15 @@ class TransactionRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     // "Recoverable" only applies to money sent; received money always counts.
     final recoverable = type == TransactionType.send ? isRecoverable : true;
+    final modeKey = normalizePaymentModeKey(
+      paymentModeKey ?? paymentMode?.name ?? PaymentMode.other.name,
+    );
     return db.transaction<int>((txn) async {
       final id = await txn.insert('transactions', {
         'entity_id': entityId,
         'transaction_type': type.name,
         'amount_paise': amountPaise,
-        'payment_mode': paymentMode.name,
+        'payment_mode': modeKey,
         'transaction_date': AppDate.isoDate(date),
         'transaction_time': time,
         'description': _emptyToNull(description),
@@ -84,7 +88,7 @@ class TransactionRepository {
         entityId: entityId,
         transactionId: id,
         description:
-            '${type.label} ${_rupee(amountPaise)} (${paymentMode.label})',
+            '${type.label} ${_rupee(amountPaise)} (${paymentModeLabelFromKey(modeKey)})',
         executor: txn,
       );
       return id;
@@ -96,7 +100,8 @@ class TransactionRepository {
     required int entityId,
     required TransactionType type,
     required int amountPaise,
-    required PaymentMode paymentMode,
+    PaymentMode? paymentMode,
+    String? paymentModeKey,
     required DateTime date,
     required String time,
     String? description,
@@ -114,6 +119,9 @@ class TransactionRepository {
     final db = await _database.database;
     final now = DateTime.now().toUtc().toIso8601String();
     final recoverable = type == TransactionType.send ? isRecoverable : true;
+    final modeKey = normalizePaymentModeKey(
+      paymentModeKey ?? paymentMode?.name ?? PaymentMode.other.name,
+    );
     await db.transaction((txn) async {
       await txn.update(
         'transactions',
@@ -121,7 +129,7 @@ class TransactionRepository {
           'entity_id': entityId,
           'transaction_type': type.name,
           'amount_paise': amountPaise,
-          'payment_mode': paymentMode.name,
+          'payment_mode': modeKey,
           'transaction_date': AppDate.isoDate(date),
           'transaction_time': time,
           'description': _emptyToNull(description),
@@ -247,9 +255,10 @@ class TransactionRepository {
       where.add('t.transaction_type = ?');
       args.add(filter.transactionType!.name);
     }
-    if (filter.paymentMode != null) {
+    final modeKey = filter.paymentModeKey ?? filter.paymentMode?.name;
+    if (modeKey != null && modeKey.isNotEmpty) {
       where.add('t.payment_mode = ?');
-      args.add(filter.paymentMode!.name);
+      args.add(modeKey);
     }
     if (filter.categoryId != null) {
       where.add('t.category_id = ?');

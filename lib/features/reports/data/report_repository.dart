@@ -99,10 +99,7 @@ class ReportRepository {
       buckets
           .putIfAbsent(
             key,
-            () => _Bucket(
-              label: AppDate.displayMonthYear(month),
-              start: month,
-            ),
+            () => _Bucket(label: AppDate.displayMonthYear(month), start: month),
           )
           .add(transaction);
     }
@@ -137,33 +134,30 @@ class ReportRepository {
   List<PaymentModeReportStats> _paymentModes(
     List<LedgerTransaction> transactions,
   ) {
-    final sent = <PaymentMode, int>{};
-    final received = <PaymentMode, int>{};
-    final counts = <PaymentMode, int>{};
+    final sent = <String, int>{};
+    final received = <String, int>{};
+    final counts = <String, int>{};
+    final labels = <String, String>{};
     for (final transaction in transactions) {
-      counts[transaction.paymentMode] =
-          (counts[transaction.paymentMode] ?? 0) + 1;
+      final key = transaction.paymentModeStorageKey;
+      labels[key] = transaction.paymentModeLabel;
+      counts[key] = (counts[key] ?? 0) + 1;
       if (transaction.isSend) {
-        sent[transaction.paymentMode] =
-            (sent[transaction.paymentMode] ?? 0) + transaction.amountPaise;
+        sent[key] = (sent[key] ?? 0) + transaction.amountPaise;
       } else {
-        received[transaction.paymentMode] =
-            (received[transaction.paymentMode] ?? 0) + transaction.amountPaise;
+        received[key] = (received[key] ?? 0) + transaction.amountPaise;
       }
     }
-    final modes = <PaymentModeReportStats>[];
-    for (final mode in PaymentMode.values) {
-      if (!counts.containsKey(mode)) continue;
-      modes.add(
+    final modes = <PaymentModeReportStats>[
+      for (final entry in counts.entries)
         PaymentModeReportStats(
-          mode: mode,
-          count: counts[mode] ?? 0,
-          sentPaise: sent[mode] ?? 0,
-          receivedPaise: received[mode] ?? 0,
+          modeKey: entry.key,
+          label: labels[entry.key] ?? paymentModeLabelFromKey(entry.key),
+          count: entry.value,
+          sentPaise: sent[entry.key] ?? 0,
+          receivedPaise: received[entry.key] ?? 0,
         ),
-      );
-    }
-    modes.sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
+    ]..sort((a, b) => b.totalPaise.compareTo(a.totalPaise));
     return modes;
   }
 
@@ -175,8 +169,7 @@ class ReportRepository {
     final received = <int, int>{};
     final counts = <int, int>{};
     for (final transaction in transactions) {
-      counts[transaction.entityId] =
-          (counts[transaction.entityId] ?? 0) + 1;
+      counts[transaction.entityId] = (counts[transaction.entityId] ?? 0) + 1;
       if (transaction.isSend) {
         sent[transaction.entityId] =
             (sent[transaction.entityId] ?? 0) + transaction.amountPaise;

@@ -3,12 +3,41 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v6**
+- Database schema: **v7**
 - Analyzer: clean
-- Test suite: **52/52 passing**
+- Test suite: **53/53 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 3 - Phase 2B (custom payment modes)
+
+**Implemented features**
+
+- Custom (user-defined) payment modes can be created/deleted from Settings > Payment modes and
+  created inline from the transaction form. Built-in modes remain available.
+- Transactions store the selected mode as a text key (`payment_mode` column, existing schema);
+  built-in modes use enum keys, custom modes use the saved name. Existing rows remain valid.
+- Transaction form, filter sheet, list/detail labels, reports/dashboard grouping, Excel/PDF export,
+  and Excel import support custom mode keys/labels. Import resolves/creates custom modes when needed.
+- Deleting a custom mode does not change existing transactions or balances.
+
+**Database migrations**
+
+- v6 -> v7 is additive: `payment_modes` table + `idx_payment_modes_name` index.
+- No transaction table rewrite; existing `transactions.payment_mode` values remain compatible.
+- Backup/restore includes `payment_modes` (compatible with older backups missing the table).
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `53/53 passed` (adds custom payment mode CRUD/filter/backup-restore preservation and v5->v7 migration coverage).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 2 — Phase 2A start (categories, tags, organization filters)
 
@@ -35,8 +64,8 @@
 
 **Commit / push**
 
-- Commit: pending (created in this batch after verification).
-- GitHub push: pending.
+- Commit: `a54dbb32f530b459d5693ec9de9a58887fb088a9` (`feat: add transaction categories and tags`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 1 — Phase 1.2 completion (overdue, aging, credit limits)
 
@@ -81,8 +110,9 @@
 
 ## Pending features
 
-- **Phase 2:** categories/tags, recurring transactions, templates/quick repeat, custom
-  payment modes, contact picker, global search, bulk actions, attachment viewer improvements.
+- **Phase 2:** recurring transactions, templates/quick repeat, contact picker, global search,
+  bulk actions, attachment viewer improvements. (Done in Phase 2 so far: categories/tags,
+  custom payment modes.)
 - **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
   custom-period entity statements.
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,
@@ -96,3 +126,11 @@
 - Never commit secrets, signing keys, `.env` files, local databases, personal data or
   generated sensitive backups.
 - Each verified batch is formatted, analyzed, tested, committed and pushed separately.
+
+
+## Manual device verification pending (not fully tested)
+
+- Camera/gallery attachment capture and file viewing on a real Android device.
+- Local notification/reminder behavior and scheduled reminder delivery.
+- Real-device install/permissions UX and share/open flows.
+- Android shortcuts/widgets (Phase 5, not implemented).

@@ -63,8 +63,7 @@ class AppSettings {
   }) {
     return AppSettings(
       theme: theme ?? this.theme,
-      notificationsEnabled:
-          notificationsEnabled ?? this.notificationsEnabled,
+      notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       profileName: profileName ?? this.profileName,
       pinEnabled: pinEnabled ?? this.pinEnabled,
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,

@@ -22,7 +22,8 @@ class EntityRepository {
       await _activity.log(
         action: 'entity.created',
         entityId: id,
-        description: 'Created ${entity.type.label.toLowerCase()} '
+        description:
+            'Created ${entity.type.label.toLowerCase()} '
             '"${entity.displayName}"',
         executor: txn,
       );
@@ -178,8 +179,7 @@ class EntityRepository {
       EntityType.business: 0,
     };
     for (final row in rows) {
-      result[entityTypeFromDb(row['type'])] =
-          (row['c'] as num?)?.toInt() ?? 0;
+      result[entityTypeFromDb(row['type'])] = (row['c'] as num?)?.toInt() ?? 0;
     }
     return result;
   }
@@ -189,8 +189,7 @@ class EntityRepository {
     return db.query('entities', orderBy: 'id ASC');
   }
 
-  Future<List<Map<String, Object?>>> rawEntitiesForBackup() =>
-      rawEntities();
+  Future<List<Map<String, Object?>>> rawEntitiesForBackup() => rawEntities();
 
   Future<List<Map<String, Object?>>> _ledgerQuery({
     String? extraWhere,
@@ -233,13 +232,11 @@ class EntityRepository {
       totalSentPaise: (row['total_sent_paise'] as num?)?.toInt() ?? 0,
       recoverableSentPaise:
           (row['recoverable_sent_paise'] as num?)?.toInt() ?? 0,
-      totalReceivedPaise:
-          (row['total_received_paise'] as num?)?.toInt() ?? 0,
+      totalReceivedPaise: (row['total_received_paise'] as num?)?.toInt() ?? 0,
       allocatedRepaymentPaise:
           (row['allocated_repaid_paise'] as num?)?.toInt() ?? 0,
       transactionCount: (row['transaction_count'] as num?)?.toInt() ?? 0,
-      lastTransactionDate:
-          (lastDate == null || lastDate.isEmpty)
+      lastTransactionDate: (lastDate == null || lastDate.isEmpty)
           ? null
           : DateTime.tryParse(lastDate),
     );

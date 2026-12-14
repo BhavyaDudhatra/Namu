@@ -8,6 +8,7 @@ import 'package:namu/core/services/backup_service.dart';
 import 'package:namu/features/activity/data/activity_log_repository.dart';
 import 'package:namu/features/entities/data/entity_repository.dart';
 import 'package:namu/features/transactions/data/organization_repository.dart';
+import 'package:namu/features/transactions/data/payment_mode_repository.dart';
 import 'package:namu/features/transactions/data/transaction_repository.dart';
 import 'package:namu/shared/models/enums.dart';
 import 'package:namu/shared/models/filters.dart';
@@ -21,6 +22,7 @@ void main() {
   late EntityRepository entities;
   late TransactionRepository transactions;
   late OrganizationRepository organization;
+  late PaymentModeRepository paymentModes;
 
   final now = DateTime(2025, 4, 10, 12, 0);
 
@@ -37,6 +39,7 @@ void main() {
     entities = EntityRepository(AppDatabase.instance, activity);
     transactions = TransactionRepository(AppDatabase.instance, activity);
     organization = OrganizationRepository(AppDatabase.instance, activity);
+    paymentModes = PaymentModeRepository(AppDatabase.instance, activity);
   });
 
   tearDownAll(() async {
@@ -234,6 +237,46 @@ void main() {
       expect((await entities.getLedger(eid))!.outstandingPaise, 20000);
     });
 
+    test('custom payment modes are stored, filterable and preserved', () async {
+      final eid = await entity();
+      final key = await paymentModes.resolveOrCreate('Wallet');
+      expect(key, 'Wallet');
+      final id = await transactions.create(
+        entityId: eid,
+        type: TransactionType.send,
+        amountPaise: 1500,
+        paymentModeKey: key,
+        date: now,
+        time: '10:00',
+      );
+      final tx = await transactions.getById(id);
+      expect(tx!.paymentModeLabel, 'Wallet');
+      expect(tx.paymentModeStorageKey, 'Wallet');
+
+      final filtered = await transactions.query(
+        const TransactionFilter(paymentModeKey: 'Wallet'),
+      );
+      expect(filtered, hasLength(1));
+
+      final service = BackupService(AppDatabase.instance);
+      final bytes = await service.createBackupBytes();
+      final manifest = await service.inspect(bytes);
+      expect((manifest['counts'] as Map)['paymentModes'], 1);
+      await AppDatabase.instance.clearAllData();
+      final result = await service.restore(
+        bytes: bytes,
+        makeSafetyBackup: false,
+      );
+      expect(result.paymentModes, 1);
+      final restored = await transactions.getById(id);
+      expect(restored!.paymentModeLabel, 'Wallet');
+
+      await paymentModes.delete((await paymentModes.all()).single.id!);
+      final afterDelete = await transactions.getById(id);
+      expect(afterDelete!.paymentModeLabel, 'Wallet');
+      expect(afterDelete.amountPaise, 1500);
+    });
+
     test('backup and restore preserve categories, tags and links', () async {
       final eid = await entity();
       final category = await organization.createCategory('Rent');
@@ -247,6 +290,7 @@ void main() {
       expect(counts['categories'], 1);
       expect(counts['tags'], 1);
       expect(counts['transactionTags'], 1);
+      expect(counts['paymentModes'], 0);
 
       await AppDatabase.instance.clearAllData();
       expect(await organization.categories(), isEmpty);
@@ -256,6 +300,7 @@ void main() {
       );
       expect(result.categories, 1);
       expect(result.tags, 1);
+      expect(result.paymentModes, 0);
 
       final restored = await transactions.query(const TransactionFilter());
       expect(restored, hasLength(1));
@@ -369,6 +414,11 @@ void main() {
         where: "type = 'index' AND name IN ('idx_transactions_category','idx_transaction_tags_tag')",
       );
       expect(indexes, hasLength(2));
+      final tables = await db.query(
+        'sqlite_master',
+        where: "type = 'table' AND name = 'payment_modes'",
+      );
+      expect(tables, hasLength(1));
 
       final categoryId = await organization.createCategory('Migrated Category');
       await db.update(

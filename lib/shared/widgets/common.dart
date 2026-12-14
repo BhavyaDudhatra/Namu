@@ -32,9 +32,7 @@ class AppCard extends StatelessWidget {
     final content = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: gradient == null
-            ? (color ?? AppColors.card(context))
-            : null,
+        color: gradient == null ? (color ?? AppColors.card(context)) : null,
         gradient: gradient,
         borderRadius: radiusValue,
         border: borderColor == null
@@ -46,11 +44,7 @@ class AppCard extends StatelessWidget {
     if (onTap == null) return content;
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: radiusValue,
-        child: content,
-      ),
+      child: InkWell(onTap: onTap, borderRadius: radiusValue, child: content),
     );
   }
 }
@@ -84,17 +78,15 @@ class SectionTitle extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(
                     subtitle!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.muted(context),
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: AppColors.muted(context)),
                   ),
                 ],
               ],
@@ -157,18 +149,15 @@ class EmptyState extends StatelessWidget {
           Text(
             title,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 6),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppColors.muted(context),
-              height: 1.45,
-            ),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: AppColors.muted(context), height: 1.45),
           ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 18),
@@ -207,7 +196,8 @@ class MoneyText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final resolved = color ??
+    final resolved =
+        color ??
         (colorize
             ? (sent ? AppColors.negative(context) : AppColors.positive(context))
             : null);
@@ -327,17 +317,19 @@ class StatusPill extends StatelessWidget {
 }
 
 class ModePill extends StatelessWidget {
-  const ModePill({super.key, required this.mode, this.compact = false});
+  const ModePill({super.key, this.mode, this.modeKey, this.compact = false});
 
-  final PaymentMode mode;
+  final PaymentMode? mode;
+  final String? modeKey;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final key = modeKey ?? mode?.name ?? PaymentMode.other.name;
     return _Pill(
-      label: mode.label,
+      label: paymentModeLabelFromKey(key),
       color: AppColors.muted(context),
-      icon: compact ? null : mode.icon,
+      icon: compact ? null : paymentModeIconFromKey(key),
       dense: compact,
     );
   }
@@ -484,9 +476,8 @@ class AppErrorView extends StatelessWidget {
                 textAlign: TextAlign.center,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.muted(context),
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(context)),
               ),
             ],
             if (onRetry != null) ...[
@@ -535,10 +526,8 @@ class InfoBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.muted(context),
-                height: 1.45,
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context), height: 1.45),
             ),
           ),
           if (action != null) ...[const SizedBox(width: 8), action!],
@@ -580,18 +569,15 @@ class DetailRow extends StatelessWidget {
             width: 116,
             child: Text(
               label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.muted(context),
-              ),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context)),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: valueColor,
-                fontWeight: FontWeight.w500,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: valueColor, fontWeight: FontWeight.w500),
             ),
           ),
           ?trailing,

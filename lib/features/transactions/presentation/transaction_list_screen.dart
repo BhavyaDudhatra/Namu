@@ -322,10 +322,11 @@ class _ActiveFilters extends ConsumerWidget {
         (value) => value.copyWith(entityType: null),
       );
     }
-    if (filter.paymentMode != null) {
+    final modeKey = filter.paymentModeKey ?? filter.paymentMode?.name;
+    if (modeKey != null && modeKey.isNotEmpty) {
       add(
-        filter.paymentMode!.label,
-        (value) => value.copyWith(paymentMode: null),
+        paymentModeLabelFromKey(modeKey),
+        (value) => value.copyWith(paymentMode: null, paymentModeKey: null),
       );
     }
     if (filter.categoryId != null) {

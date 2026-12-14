@@ -41,9 +41,7 @@ class AttachmentService {
       final source = File(sourcePath);
       if (!await source.exists()) return null;
       final dir = await rootDirectory();
-      final baseName = _sanitize(
-        originalName ?? p.basename(sourcePath),
-      );
+      final baseName = _sanitize(originalName ?? p.basename(sourcePath));
       final unique = '${DateTime.now().microsecondsSinceEpoch}_$baseName';
       final destination = File(p.join(dir.path, unique));
       await source.copy(destination.path);
@@ -102,10 +100,7 @@ class AttachmentService {
     var destination = File(p.join(dir.path, safeName));
     if (await destination.exists()) {
       destination = File(
-        p.join(
-          dir.path,
-          '${DateTime.now().microsecondsSinceEpoch}_$safeName',
-        ),
+        p.join(dir.path, '${DateTime.now().microsecondsSinceEpoch}_$safeName'),
       );
     }
     await destination.writeAsBytes(bytes, flush: true);
@@ -131,6 +126,8 @@ class AttachmentService {
         .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_')
         .trim();
     if (cleaned.isEmpty) return 'attachment';
-    return cleaned.length > 120 ? cleaned.substring(cleaned.length - 120) : cleaned;
+    return cleaned.length > 120
+        ? cleaned.substring(cleaned.length - 120)
+        : cleaned;
   }
 }

@@ -117,6 +117,14 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE TABLE payment_modes (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
       CREATE TABLE transactions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         entity_id INTEGER NOT NULL,
@@ -248,6 +256,9 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_transaction_tags_tag ON transaction_tags (tag_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_payment_modes_name ON payment_modes (name)',
     );
     await db.execute(
       'CREATE INDEX idx_attachments_transaction ON attachments (transaction_id)',
@@ -389,6 +400,19 @@ class AppDatabase {
             'ON transaction_tags (tag_id)',
           );
           break;
+        case 6:
+          // Custom payment modes. Existing transaction.payment_mode values remain valid.
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS payment_modes (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_payment_modes_name ON payment_modes (name)',
+          );
+          break;
         default:
           break;
       }
@@ -415,6 +439,7 @@ class AppDatabase {
       await txn.delete('transactions');
       await txn.delete('tags');
       await txn.delete('categories');
+      await txn.delete('payment_modes');
       await txn.delete('entities');
       await txn.delete('activity_logs');
       await txn.delete('settings');

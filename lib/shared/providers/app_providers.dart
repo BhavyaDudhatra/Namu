@@ -14,6 +14,7 @@ import '../../features/reports/data/report_repository.dart';
 import '../../features/settings/data/settings_repository.dart';
 import '../../features/transactions/data/transaction_repository.dart';
 import '../../features/transactions/data/organization_repository.dart';
+import '../../features/transactions/data/payment_mode_repository.dart';
 import '../../features/transactions/data/settlement_repository.dart';
 import '../models/receivable_allocation.dart';
 import '../models/settlement_summary.dart';
@@ -61,6 +62,13 @@ final transactionRepositoryProvider = Provider<TransactionRepository>(
 
 final organizationRepositoryProvider = Provider<OrganizationRepository>(
   (ref) => OrganizationRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(activityLogRepositoryProvider),
+  ),
+);
+
+final paymentModeRepositoryProvider = Provider<PaymentModeRepository>(
+  (ref) => PaymentModeRepository(
     ref.watch(appDatabaseProvider),
     ref.watch(activityLogRepositoryProvider),
   ),
@@ -449,6 +457,13 @@ final activeCategoriesProvider = FutureProvider<List<TransactionCategory>>((
 final tagsProvider = FutureProvider<List<TransactionTag>>((ref) async {
   ref.watch(dataRevisionProvider);
   return ref.watch(organizationRepositoryProvider).tags();
+});
+
+final customPaymentModesProvider = FutureProvider<List<CustomPaymentMode>>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(paymentModeRepositoryProvider).all();
 });
 
 final transactionFilterProvider =

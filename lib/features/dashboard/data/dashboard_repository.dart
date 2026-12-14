@@ -70,8 +70,7 @@ class DashboardRepository {
       'SELECT COUNT(*) AS c FROM reminders WHERE status = ?',
       [ReminderStatus.pending.name],
     );
-    final pendingReminders =
-        Sqflite.firstIntValue(reminderRows) ?? 0;
+    final pendingReminders = Sqflite.firstIntValue(reminderRows) ?? 0;
 
     return DashboardData(
       totalSentPaise: totalSent,
@@ -100,19 +99,19 @@ class DashboardRepository {
     Database db,
     DateTime now,
   ) async {
-    final months = AppDate.lastMonths(
-      AppConstants.chartMonthCount,
-      from: now,
-    );
+    final months = AppDate.lastMonths(AppConstants.chartMonthCount, from: now);
     final start = months.first;
-    final rows = await db.rawQuery('''
+    final rows = await db.rawQuery(
+      '''
       SELECT substr(transaction_date, 1, 7) AS ym,
              transaction_type,
              SUM(amount_paise) AS total
       FROM transactions
       WHERE transaction_date >= ?
       GROUP BY ym, transaction_type
-    ''', [AppDate.isoDate(start)]);
+    ''',
+      [AppDate.isoDate(start)],
+    );
 
     final sent = <String, int>{};
     final received = <String, int>{};
@@ -142,18 +141,18 @@ class DashboardRepository {
     Database db,
     DateTime now,
   ) async {
-    final days = AppDate.lastDays(
-      AppConstants.activityDayCount,
-      from: now,
-    );
-    final rows = await db.rawQuery('''
+    final days = AppDate.lastDays(AppConstants.activityDayCount, from: now);
+    final rows = await db.rawQuery(
+      '''
       SELECT transaction_date AS d,
              COUNT(*) AS c,
              SUM(amount_paise) AS total
       FROM transactions
       WHERE transaction_date >= ?
       GROUP BY d
-    ''', [AppDate.isoDate(days.first)]);
+    ''',
+      [AppDate.isoDate(days.first)],
+    );
     final counts = <String, int>{};
     final amounts = <String, int>{};
     for (final row in rows) {
@@ -179,16 +178,15 @@ class DashboardRepository {
       FROM transactions
       GROUP BY payment_mode
     ''');
-    final result = rows
-        .map(
-          (row) => PaymentModeAmount(
-            mode: paymentModeFromDb(row['payment_mode']),
-            count: (row['c'] as num?)?.toInt() ?? 0,
-            amountPaise: (row['total'] as num?)?.toInt() ?? 0,
-          ),
-        )
-        .toList()
-      ..sort((a, b) => b.amountPaise.compareTo(a.amountPaise));
+    final result = rows.map((row) {
+      final key = (row['payment_mode'] as String?) ?? PaymentMode.other.name;
+      return PaymentModeAmount(
+        modeKey: key,
+        label: paymentModeLabelFromKey(key),
+        count: (row['c'] as num?)?.toInt() ?? 0,
+        amountPaise: (row['total'] as num?)?.toInt() ?? 0,
+      );
+    }).toList()..sort((a, b) => b.amountPaise.compareTo(a.amountPaise));
     return result;
   }
 }

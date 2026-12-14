@@ -32,12 +32,14 @@ class DayActivityPoint {
 
 class PaymentModeAmount {
   const PaymentModeAmount({
-    required this.mode,
+    required this.modeKey,
+    required this.label,
     required this.count,
     required this.amountPaise,
   });
 
-  final PaymentMode mode;
+  final String modeKey;
+  final String label;
   final int count;
   final int amountPaise;
 }
@@ -161,13 +163,15 @@ class EntityPeriodStats {
 
 class PaymentModeReportStats {
   const PaymentModeReportStats({
-    required this.mode,
+    required this.modeKey,
+    required this.label,
     required this.count,
     required this.sentPaise,
     required this.receivedPaise,
   });
 
-  final PaymentMode mode;
+  final String modeKey;
+  final String label;
   final int count;
   final int sentPaise;
   final int receivedPaise;
@@ -205,22 +209,19 @@ class ReportData {
   final List<MonthAmountPoint> monthlySendReceive;
   final OverdueSummary? overdueSummary;
 
-  int get totalSentPaise =>
-      transactions
-          .where((t) => t.isSend)
-          .fold(0, (sum, t) => sum + t.amountPaise);
+  int get totalSentPaise => transactions
+      .where((t) => t.isSend)
+      .fold(0, (sum, t) => sum + t.amountPaise);
 
-  int get totalReceivedPaise =>
-      transactions
-          .where((t) => !t.isSend)
-          .fold(0, (sum, t) => sum + t.amountPaise);
+  int get totalReceivedPaise => transactions
+      .where((t) => !t.isSend)
+      .fold(0, (sum, t) => sum + t.amountPaise);
 
   int get transactionCount => transactions.length;
 
   int get netPeriodPaise => totalSentPaise - totalReceivedPaise;
 
-  double get averageTransactionPaise =>
-      transactions.isEmpty
+  double get averageTransactionPaise => transactions.isEmpty
       ? 0
       : transactions.fold<int>(0, (sum, t) => sum + t.amountPaise) /
             transactions.length;

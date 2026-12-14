@@ -75,11 +75,7 @@ void main() {
 
     test('opening balance is applied exactly once', () {
       final toGet = EntityLedger(
-        entity: entity(
-          id: 3,
-          opening: 150000,
-          type: OpeningBalanceType.get,
-        ),
+        entity: entity(id: 3, opening: 150000, type: OpeningBalanceType.get),
         totalSentPaise: 25000,
         recoverableSentPaise: 25000,
         totalReceivedPaise: 10000,
@@ -88,11 +84,7 @@ void main() {
       expect(toGet.outstandingPaise, 165000); // 1500 + 250 - 100
 
       final toGive = EntityLedger(
-        entity: entity(
-          id: 4,
-          opening: 150000,
-          type: OpeningBalanceType.give,
-        ),
+        entity: entity(id: 4, opening: 150000, type: OpeningBalanceType.give),
         totalSentPaise: 25000,
         recoverableSentPaise: 25000,
         totalReceivedPaise: 10000,
@@ -103,11 +95,7 @@ void main() {
 
     test('equal send/receive settles the account', () {
       final ledger = EntityLedger(
-        entity: entity(
-          id: 5,
-          opening: 10000,
-          type: OpeningBalanceType.give,
-        ),
+        entity: entity(id: 5, opening: 10000, type: OpeningBalanceType.give),
         totalSentPaise: 20000,
         recoverableSentPaise: 20000,
         totalReceivedPaise: 10000,

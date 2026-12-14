@@ -6,9 +6,7 @@ void main() {
   testWidgets('MoneyText renders Indian currency formatting', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
-        home: Scaffold(
-          body: MoneyText(10000000, showSign: true),
-        ),
+        home: Scaffold(body: MoneyText(10000000, showSign: true)),
       ),
     );
 
