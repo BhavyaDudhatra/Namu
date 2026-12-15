@@ -31,8 +31,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `5b40aa7` (`feat: add full-screen attachment viewer`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 **Manual device verification pending**
 
