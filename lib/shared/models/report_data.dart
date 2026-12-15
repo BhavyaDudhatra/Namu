@@ -233,6 +233,61 @@ class ReportData {
 
   int get netPeriodPaise => totalSentPaise - totalReceivedPaise;
 
+  /// Cashflow from the user's perspective for this period: received − sent.
+  int get cashflowNetPaise => totalReceivedPaise - totalSentPaise;
+
+  int get sentCount => transactions.where((t) => t.isSend).length;
+  int get receivedCount => transactions.where((t) => !t.isSend).length;
+
+  /// Month with the strongest net inflow (received − sent) in the series.
+  MonthAmountPoint? get bestCashflowMonth {
+    if (monthlySendReceive.isEmpty) return null;
+    return monthlySendReceive.reduce(
+      (a, b) =>
+          (b.receivedPaise - b.sentPaise) > (a.receivedPaise - a.sentPaise)
+          ? b
+          : a,
+    );
+  }
+
+  /// Month with the weakest net inflow (largest net outflow) in the series.
+  MonthAmountPoint? get worstCashflowMonth {
+    if (monthlySendReceive.isEmpty) return null;
+    return monthlySendReceive.reduce(
+      (a, b) =>
+          (b.receivedPaise - b.sentPaise) < (a.receivedPaise - a.sentPaise)
+          ? b
+          : a,
+    );
+  }
+
+  /// Average monthly net cashflow across the series (zero months included).
+  int get averageMonthlyNetPaise {
+    if (monthlySendReceive.isEmpty) return 0;
+    final total = monthlySendReceive.fold<int>(
+      0,
+      (sum, point) => sum + point.receivedPaise - point.sentPaise,
+    );
+    return total ~/ monthlySendReceive.length;
+  }
+
+  LedgerTransaction? get largestTransaction {
+    if (transactions.isEmpty) return null;
+    return transactions.reduce((a, b) => b.amountPaise > a.amountPaise ? b : a);
+  }
+
+  LedgerTransaction? get largestSend {
+    final sends = transactions.where((t) => t.isSend).toList();
+    if (sends.isEmpty) return null;
+    return sends.reduce((a, b) => b.amountPaise > a.amountPaise ? b : a);
+  }
+
+  LedgerTransaction? get largestReceive {
+    final receives = transactions.where((t) => !t.isSend).toList();
+    if (receives.isEmpty) return null;
+    return receives.reduce((a, b) => b.amountPaise > a.amountPaise ? b : a);
+  }
+
   double get averageTransactionPaise => transactions.isEmpty
       ? 0
       : transactions.fold<int>(0, (sum, t) => sum + t.amountPaise) /

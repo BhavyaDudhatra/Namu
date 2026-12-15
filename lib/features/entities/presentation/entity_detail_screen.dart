@@ -21,6 +21,26 @@ import '../../transactions/presentation/transaction_form_screen.dart';
 import '../data/entity_repository.dart';
 import 'entity_form_screen.dart';
 
+/// Inclusive date-range filter used by custom-period statements. Null bounds
+/// leave that side open; both null returns the list unchanged.
+List<LedgerTransaction> filterTransactionsByPeriod(
+  List<LedgerTransaction> transactions,
+  DateTime? start,
+  DateTime? end,
+) {
+  if (start == null && end == null) return transactions;
+  final from = start == null ? null : AppDate.dateOnly(start);
+  final to = end == null ? null : AppDate.dateOnly(end);
+  return transactions
+      .where((transaction) {
+        final date = AppDate.dateOnly(transaction.date);
+        if (from != null && date.isBefore(from)) return false;
+        if (to != null && date.isAfter(to)) return false;
+        return true;
+      })
+      .toList(growable: false);
+}
+
 class EntityDetailScreen extends ConsumerStatefulWidget {
   const EntityDetailScreen({super.key, required this.entityId});
 
@@ -321,14 +341,104 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
     return ref.read(entityTransactionsProvider(widget.entityId).future);
   }
 
+  Future<({DateTime? start, DateTime? end, String? label})?>
+  _pickStatementPeriod() async {
+    final today = AppDate.dateOnly(DateTime.now());
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('Statement period')),
+            ListTile(
+              leading: const Icon(Icons.all_inclusive_rounded),
+              title: const Text('All time'),
+              onTap: () => Navigator.pop(context, 'all'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: const Text('Last 30 days'),
+              onTap: () => Navigator.pop(context, 'last30'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.event_outlined),
+              title: const Text('This month'),
+              onTap: () => Navigator.pop(context, 'month'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.date_range_rounded),
+              title: const Text('Custom range…'),
+              onTap: () => Navigator.pop(context, 'custom'),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return null;
+    switch (choice) {
+      case 'all':
+        return (start: null, end: null, label: null);
+      case 'last30':
+        final start = today.subtract(const Duration(days: 29));
+        return (
+          start: start,
+          end: today,
+          label:
+              'Last 30 days (${AppDate.displayDate(start)} – '
+              '${AppDate.displayDate(today)})',
+        );
+      case 'month':
+        final start = DateTime(today.year, today.month, 1);
+        final end = DateTime(today.year, today.month + 1, 0);
+        return (
+          start: start,
+          end: end,
+          label:
+              'This month (${AppDate.displayDate(start)} – '
+              '${AppDate.displayDate(end)})',
+        );
+      default:
+        final range = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(today.year + 2, 12, 31),
+          initialDateRange: DateTimeRange(
+            start: today.subtract(const Duration(days: 29)),
+            end: today,
+          ),
+          helpText: 'Statement date range',
+        );
+        if (range == null) return null;
+        return (
+          start: range.start,
+          end: range.end,
+          label:
+              '${AppDate.displayDate(range.start)} – '
+              '${AppDate.displayDate(range.end)}',
+        );
+    }
+  }
+
   Future<void> _exportExcel(EntityLedger ledger) async {
     if (_busy) return;
+    final period = await _pickStatementPeriod();
+    if (period == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final transactions = await _loadTransactions();
+      final all = await _loadTransactions();
+      final transactions = filterTransactionsByPeriod(
+        all,
+        period.start,
+        period.end,
+      );
       final bytes = ExcelExportService.buildEntityWorkbook(
         ledger: ledger,
         transactions: transactions,
+        periodLabel: period.label,
       );
       if (!mounted) return;
       await showExportOptions(
@@ -339,7 +449,8 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         title: 'Entity Excel statement',
         subtitle:
-            '${ledger.entity.displayName} · ${transactions.length} entries',
+            '${ledger.entity.displayName} · ${transactions.length} entries'
+            '${period.label == null ? '' : ' · ${period.label}'}',
       );
     } catch (error) {
       if (mounted) {
@@ -352,12 +463,20 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
 
   Future<void> _exportPdf(EntityLedger ledger) async {
     if (_busy) return;
+    final period = await _pickStatementPeriod();
+    if (period == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final transactions = await _loadTransactions();
+      final all = await _loadTransactions();
+      final transactions = filterTransactionsByPeriod(
+        all,
+        period.start,
+        period.end,
+      );
       final bytes = await PdfExportService.buildEntityPdf(
         ledger: ledger,
         transactions: transactions,
+        periodLabel: period.label,
       );
       if (!mounted) return;
       await showExportOptions(
@@ -367,7 +486,8 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
         mimeType: 'application/pdf',
         title: 'Entity PDF statement',
         subtitle:
-            '${ledger.entity.displayName} · ${transactions.length} entries',
+            '${ledger.entity.displayName} · ${transactions.length} entries'
+            '${period.label == null ? '' : ' · ${period.label}'}',
       );
     } catch (error) {
       if (mounted) {

@@ -189,6 +189,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 ],
                 const SectionTitle(title: 'Analytics'),
                 _AnalyticsCard(report: report),
+                const SectionTitle(
+                  title: 'Cashflow insights',
+                  subtitle: 'Net money flow (received − sent) in this period',
+                ),
+                _CashflowInsightsCard(report: report),
                 if (report.entityStats.isNotEmpty) ...[
                   const SectionTitle(
                     title: 'Entity activity in this period',
@@ -1269,6 +1274,72 @@ class _AnalyticsCard extends StatelessWidget {
             subtitle: top == null
                 ? null
                 : '${Money.format(top.volumePaise)} · ${top.count} entries',
+            last: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CashflowInsightsCard extends StatelessWidget {
+  const _CashflowInsightsCard({required this.report});
+
+  final ReportData report;
+
+  String _monthLabel(MonthAmountPoint? point) =>
+      point == null ? '—' : AppDate.displayMonthYear(point.month);
+
+  int _monthNet(MonthAmountPoint? point) =>
+      point == null ? 0 : point.receivedPaise - point.sentPaise;
+
+  @override
+  Widget build(BuildContext context) {
+    final largest = report.largestTransaction;
+    final net = report.cashflowNetPaise;
+    return AppCard(
+      child: Column(
+        children: [
+          _AnalyticsRow(
+            icon: Icons.waterfall_chart_rounded,
+            label: 'Net cashflow',
+            value: Money.format(net.abs()),
+            subtitle: net == 0
+                ? 'Balanced this period'
+                : net > 0
+                ? 'More received than sent'
+                : 'More sent than received',
+          ),
+          _AnalyticsRow(
+            icon: Icons.trending_up_rounded,
+            label: 'Strongest month',
+            value: _monthLabel(report.bestCashflowMonth),
+            subtitle: report.bestCashflowMonth == null
+                ? null
+                : '${Money.format(_monthNet(report.bestCashflowMonth).abs())} net in',
+          ),
+          _AnalyticsRow(
+            icon: Icons.trending_down_rounded,
+            label: 'Weakest month',
+            value: _monthLabel(report.worstCashflowMonth),
+            subtitle: report.worstCashflowMonth == null
+                ? null
+                : '${Money.format(_monthNet(report.worstCashflowMonth).abs())} net out',
+          ),
+          _AnalyticsRow(
+            icon: Icons.date_range_rounded,
+            label: 'Average monthly net',
+            value: Money.format(report.averageMonthlyNetPaise.abs()),
+            subtitle:
+                '${report.sentCount} sends · ${report.receivedCount} receives',
+          ),
+          _AnalyticsRow(
+            icon: Icons.stars_rounded,
+            label: 'Largest entry',
+            value: largest == null ? '—' : Money.format(largest.amountPaise),
+            subtitle: largest == null
+                ? null
+                : '${largest.entityName} · ${largest.dateLabel}',
             last: true,
           ),
         ],

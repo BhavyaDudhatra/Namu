@@ -128,7 +128,14 @@ class PdfExportService {
   static Future<Uint8List> buildEntityPdf({
     required EntityLedger ledger,
     required List<LedgerTransaction> transactions,
+    String? periodLabel,
   }) async {
+    final periodSent = transactions
+        .where((t) => t.isSend)
+        .fold<int>(0, (sum, t) => sum + t.amountPaise);
+    final periodReceived = transactions
+        .where((t) => !t.isSend)
+        .fold<int>(0, (sum, t) => sum + t.amountPaise);
     await _ensureFonts();
     final entity = ledger.entity;
     final document = pw.Document(
@@ -148,7 +155,8 @@ class PdfExportService {
             title: entity.displayName,
             subtitle:
                 '${entity.type.label} account statement · '
-                '${entity.isArchived ? 'Archived' : 'Active'}',
+                '${entity.isArchived ? 'Archived' : 'Active'}'
+                '${periodLabel == null ? '' : ' · $periodLabel'}',
             meta: 'Generated ${_dateTime(DateTime.now())}',
           ),
           pw.SizedBox(height: 16),
@@ -249,12 +257,17 @@ class PdfExportService {
           ),
           pw.SizedBox(height: 18),
           _sectionHeading(
-            'Transaction history (${ledger.transactionCount} entries)',
+            periodLabel == null
+                ? 'Transaction history (${ledger.transactionCount} entries)'
+                : 'Transactions in period ($periodLabel)',
           ),
           pw.SizedBox(height: 8),
           _transactionsTable(transactions),
           pw.SizedBox(height: 12),
-          _totalsRow(ledger.totalSentPaise, ledger.totalReceivedPaise),
+          _totalsRow(
+            periodLabel == null ? ledger.totalSentPaise : periodSent,
+            periodLabel == null ? ledger.totalReceivedPaise : periodReceived,
+          ),
           pw.SizedBox(height: 10),
           pw.Align(
             alignment: pw.Alignment.centerRight,

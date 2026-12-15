@@ -5,10 +5,33 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v10**
 - Analyzer: clean
-- Test suite: **97/97 passing**
+- Test suite: **100/100 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 12 - Phase 3B (cashflow insights + custom-period entity statements)
+
+**Implemented features**
+
+- Reports gains a Cashflow insights card: net cashflow (received − sent), strongest/weakest
+  month, average monthly net, send/receive counts and largest entry — all derived in
+  `ReportData` from the same period-filtered rows as every other figure.
+- Entity Excel/PDF exports now ask for a statement period first (All time, Last 30 days,
+  This month, or a custom range). The exported rows and totals are limited to that period,
+  the period is printed on the statement, and all-time ledger figures remain labelled as such.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `100/100 passed` (3 new tests: cashflow derivations, inclusive period
+  filtering, period Excel/PDF generation).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 11 - Phase 3A (saved report filters + CSV import/export)
 
@@ -375,8 +398,8 @@
 - **Phase 2:** complete (categories/tags, custom payment modes, recurring transactions,
   templates/quick repeat, local contact import, financial obligations, global search,
   bulk actions, attachment viewer).
-- **Phase 3:** advanced outstanding/cashflow reports, custom-period entity statements.
-  (Done so far: saved report filters, CSV import/export.)
+- **Phase 3:** complete (saved report filters, CSV import/export, cashflow insights,
+  custom-period entity statements).
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,
   encrypted backup.
 - **Phase 5:** multiple books, English/Hindi/Gujarati localization, Android shortcuts/widgets,

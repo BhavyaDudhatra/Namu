@@ -41,10 +41,11 @@ class ExcelExportService {
   static Uint8List buildEntityWorkbook({
     required EntityLedger ledger,
     required List<LedgerTransaction> transactions,
+    String? periodLabel,
   }) {
     final excel = Excel.createExcel();
     excel.delete('Sheet1');
-    _entitySheet(excel, ledger);
+    _entitySheet(excel, ledger, periodLabel: periodLabel);
     _transactionsSheet(excel, 'Transactions', transactions);
     _summarySheet(
       excel,
@@ -350,12 +351,19 @@ class ExcelExportService {
     _widths(sheet, [28, 12, 16, 14, 18, 22, 20, 16, 18, 14, 10]);
   }
 
-  static void _entitySheet(Excel excel, EntityLedger ledger) {
+  static void _entitySheet(
+    Excel excel,
+    EntityLedger ledger, {
+    String? periodLabel,
+  }) {
     final sheet = excel['Statement'];
     final entity = ledger.entity;
     sheet.appendRow([TextCellValue('NAMU — Entity statement')]);
     _styleHeader(sheet, 0, 2);
     sheet.appendRow([TextCellValue('Generated'), TextCellValue(_nowLabel())]);
+    if (periodLabel != null) {
+      sheet.appendRow([TextCellValue('Period'), TextCellValue(periodLabel)]);
+    }
     sheet.appendRow([TextCellValue('Name'), TextCellValue(entity.displayName)]);
     sheet.appendRow([TextCellValue('Type'), TextCellValue(entity.type.label)]);
     sheet.appendRow([
