@@ -23,6 +23,7 @@ import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/export_sheet.dart';
 import '../../activity/presentation/activity_log_screen.dart';
+import '../../books/presentation/books_screen.dart';
 import '../../security/presentation/pin_setup_screen.dart';
 import '../../transactions/presentation/organization_screen.dart';
 import '../../transactions/presentation/payment_modes_screen.dart';
@@ -216,6 +217,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       MaterialPageRoute(
                         builder: (_) => const ActivityLogScreen(),
                       ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.menu_book_rounded),
+                    title: const Text('My books'),
+                    subtitle: Text('Separate ledgers on this device'),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const BooksScreen()),
                     ),
                   ),
                 ),

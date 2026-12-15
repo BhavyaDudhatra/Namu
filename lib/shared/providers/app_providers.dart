@@ -7,6 +7,7 @@ import '../../core/services/finance_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/services/security_service.dart';
 import '../../features/activity/data/activity_log_repository.dart';
+import '../../features/books/data/books_repository.dart';
 import '../../features/dashboard/data/dashboard_repository.dart';
 import '../../features/entities/data/contact_import_repository.dart';
 import '../../features/entities/data/entity_repository.dart';
@@ -26,6 +27,7 @@ import '../models/receivable_allocation.dart';
 import '../models/recurring_rule.dart';
 import '../models/settlement_summary.dart';
 import '../models/app_settings.dart';
+import '../models/book.dart';
 import '../models/enums.dart';
 import '../models/filters.dart';
 import '../models/global_search.dart';
@@ -50,6 +52,20 @@ final appDatabaseProvider = Provider<AppDatabase>(
 final financeServiceProvider = Provider<FinanceService>(
   (ref) => FinanceService.instance,
 );
+
+final booksRepositoryProvider = Provider<BooksRepository>(
+  (ref) => BooksRepository(),
+);
+
+final booksProvider = FutureProvider<List<LedgerBook>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(booksRepositoryProvider).all();
+});
+
+final activeBookProvider = FutureProvider<LedgerBook>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(booksRepositoryProvider).activeBook();
+});
 
 final activityLogRepositoryProvider = Provider<ActivityLogRepository>(
   (ref) => ActivityLogRepository(ref.watch(appDatabaseProvider)),

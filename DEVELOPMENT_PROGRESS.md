@@ -5,10 +5,32 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v11**
 - Analyzer: clean
-- Test suite: **114/114 passing**
+- Test suite: **118/118 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 17 - Phase 5A (multiple books)
+
+**Implemented features**
+
+- Multiple ledger books, each in its own SQLite database file tracked by a small registry
+  database. The default "Personal" book reuses the original `namu.db`, so existing installs
+  upgrade with no data movement. Create, rename, switch and delete books from
+  Settings > My books; deleting the active book falls back to the default. The last-active
+  book reopens at startup, and backups always cover the currently open book.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `118/118 passed` (4 new book tests: default file reuse, isolation/switching,
+  rename + default protection, active-book deletion fallback).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 16 - Phase 4D (encrypted backup)
 
@@ -496,8 +518,8 @@
   custom-period entity statements).
 - **Phase 4:** complete (trash/undo, duplicate warnings, audit log viewer, scheduled local
   backup, encrypted backup).
-- **Phase 5:** multiple books, English/Hindi/Gujarati localization, Android shortcuts/widgets,
-  accessibility improvements.
+- **Phase 5:** English/Hindi/Gujarati localization, Android shortcuts/widgets, accessibility
+  improvements. (Done so far: multiple books.)
 
 ## Conventions
 

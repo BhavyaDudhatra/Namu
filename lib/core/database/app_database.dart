@@ -43,12 +43,23 @@ class AppDatabase {
     await database;
   }
 
+  /// Switches the live connection to another book's database file.
+  /// Existing books keep their own files untouched.
+  Future<void> switchToBookFile(String fileName) async {
+    final databasesPath = await getDatabasesPath();
+    final path = p.join(databasesPath, fileName);
+    if (_path == path && _database != null) return;
+    await close();
+    _path = path;
+    await database;
+  }
+
   Future<Database> _open() async {
     final existing = _database;
     if (existing != null) return existing;
 
     final databasesPath = await getDatabasesPath();
-    _path = p.join(databasesPath, AppConstants.databaseName);
+    _path ??= p.join(databasesPath, AppConstants.databaseName);
 
     _database = await openDatabase(
       _path!,
@@ -795,7 +806,7 @@ class AppDatabase {
   Future<void> deleteDatabaseFile() async {
     await close();
     final databasesPath = await getDatabasesPath();
-    final path = p.join(databasesPath, AppConstants.databaseName);
+    final path = _path ?? p.join(databasesPath, AppConstants.databaseName);
     await deleteDatabase(path);
     _path = path;
     await database;
