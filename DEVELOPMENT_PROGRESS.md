@@ -5,10 +5,39 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v11**
 - Analyzer: clean
-- Test suite: **110/110 passing**
+- Test suite: **114/114 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 16 - Phase 4D (encrypted backup)
+
+**Implemented features**
+
+- Password-protected backups (`NAMUENC1` format): PBKDF2-HMAC-SHA256 key derivation
+  (100k iterations, random salt), ChaCha20 encryption (random nonce) and an
+  encrypt-then-MAC HMAC-SHA256 tag, verified in constant time before decryption. Wrong
+  passwords and tampered files are rejected without touching current data.
+- Settings gains Create encrypted backup (password + confirmation, minimum 8 characters)
+  and Restore encrypted backup (password prompt, then the normal validated restore with a
+  pre-restore safety backup). The password is never stored by the app.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `114/114 passed` (4 new tests: PBKDF2 and ChaCha20 published vectors,
+  round-trip/tamper/wrong-password rejection, full encrypted restore).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
+**Manual device verification pending**
+
+- Real-device encrypted backup save/share/restore flows remain
+  `MANUAL_DEVICE_VERIFICATION_PENDING`.
 
 ### Batch 15 - Phase 4C (scheduled local backup)
 
@@ -465,8 +494,8 @@
   bulk actions, attachment viewer).
 - **Phase 3:** complete (saved report filters, CSV import/export, cashflow insights,
   custom-period entity statements).
-- **Phase 4:** encrypted backup.
-  (Done so far: trash/undo, duplicate warnings, audit log viewer, scheduled local backup.)
+- **Phase 4:** complete (trash/undo, duplicate warnings, audit log viewer, scheduled local
+  backup, encrypted backup).
 - **Phase 5:** multiple books, English/Hindi/Gujarati localization, Android shortcuts/widgets,
   accessibility improvements.
 

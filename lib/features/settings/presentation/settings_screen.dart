@@ -12,6 +12,7 @@ import '../../../core/services/backup_service.dart';
 import '../../../core/services/csv_import_service.dart';
 import '../../../core/services/csv_service.dart';
 import '../../../core/services/excel_export_service.dart';
+import '../../../core/services/encrypted_backup_service.dart';
 import '../../../core/services/excel_import_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -187,6 +188,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   busy: _busy,
                   onCreateBackup: _createBackup,
                   onRestore: _restoreBackup,
+                  onCreateEncryptedBackup: _createEncryptedBackup,
+                  onRestoreEncrypted: _restoreEncryptedBackup,
                   onExportExcel: _exportExcel,
                   onImportExcel: _importExcel,
                   onExportCsv: _exportCsv,
@@ -315,6 +318,131 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final confirmedRestore = await _confirmManifest(manifest);
       if (!confirmedRestore) return;
       final result = await service.restore(bytes: bytes);
+      ref.read(dataRevisionProvider.notifier).bump();
+      final settings = ref.read(appSettingsProvider).value;
+      await ref.read(appSettingsProvider.notifier).reload();
+      await ref
+          .read(reminderRepositoryProvider)
+          .rescheduleAllPending(
+            notificationTime:
+                ref.read(appSettingsProvider).value?.reminderTime ??
+                settings?.reminderTime ??
+                AppConstants.defaultReminderTime,
+          );
+      if (!mounted) return;
+      await _showRestoreResult(result);
+    });
+  }
+
+  Future<String?> _promptPassword({required bool confirm}) async {
+    final password = TextEditingController();
+    final confirmation = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.lock_outline_rounded),
+        title: Text(confirm ? 'Set backup password' : 'Enter backup password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: password,
+              autofocus: true,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password'),
+            ),
+            if (confirm) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: confirmation,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Confirm password',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'At least 8 characters. There is no recovery if you lose it.',
+                style: Theme.of(dialogContext).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(dialogContext)),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = password.text;
+              if (value.length < 8) {
+                showAppSnackBar(
+                  dialogContext,
+                  'Use at least 8 characters.',
+                  error: true,
+                );
+                return;
+              }
+              if (confirm && value != confirmation.text) {
+                showAppSnackBar(
+                  dialogContext,
+                  'Passwords do not match.',
+                  error: true,
+                );
+                return;
+              }
+              Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    password.dispose();
+    confirmation.dispose();
+    return result;
+  }
+
+  Future<void> _createEncryptedBackup() async {
+    final password = await _promptPassword(confirm: true);
+    if (password == null || !mounted) return;
+    await _run('Encrypting backup…', () async {
+      final service = EncryptedBackupService(
+        BackupService(ref.read(appDatabaseProvider)),
+      );
+      final bytes = await service.createEncryptedBackupBytes(password);
+      await ref.read(appSettingsProvider.notifier).markBackupCompleted();
+      if (!mounted) return;
+      await showExportOptions(
+        context,
+        bytes: bytes,
+        fileName:
+            'NAMU_encrypted_${_fileStamp(DateTime.now())}'
+            '.${AppConstants.backupExtension}',
+        mimeType: 'application/zip',
+        title: 'Save encrypted backup',
+        subtitle:
+            'Password-protected. You will need this password to restore it.',
+      );
+    });
+  }
+
+  Future<void> _restoreEncryptedBackup() async {
+    final file = await _pickFile(
+      title: 'Select encrypted NAMU backup',
+      extensions: const ['zip', 'namu'],
+    );
+    if (file == null) return;
+    final password = await _promptPassword(confirm: false);
+    if (password == null || !mounted) return;
+    await _run('Decrypting and validating backup…', () async {
+      final bytes = await _readFile(file);
+      final service = EncryptedBackupService(
+        BackupService(ref.read(appDatabaseProvider)),
+      );
+      final result = await service.restoreEncryptedBytes(bytes, password);
       ref.read(dataRevisionProvider.notifier).bump();
       final settings = ref.read(appSettingsProvider).value;
       await ref.read(appSettingsProvider.notifier).reload();
@@ -978,6 +1106,8 @@ class _DataCard extends StatelessWidget {
     required this.busy,
     required this.onCreateBackup,
     required this.onRestore,
+    required this.onCreateEncryptedBackup,
+    required this.onRestoreEncrypted,
     required this.onExportExcel,
     required this.onImportExcel,
     required this.onExportCsv,
@@ -991,6 +1121,8 @@ class _DataCard extends StatelessWidget {
   final bool busy;
   final Future<void> Function() onCreateBackup;
   final Future<void> Function() onRestore;
+  final Future<void> Function() onCreateEncryptedBackup;
+  final Future<void> Function() onRestoreEncrypted;
   final Future<void> Function() onExportExcel;
   final Future<void> Function() onImportExcel;
   final Future<void> Function() onExportCsv;
@@ -1040,6 +1172,28 @@ class _DataCard extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             enabled: !busy,
             onTap: busy ? null : onRestore,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.lock_outline_rounded),
+            title: const Text('Create encrypted backup'),
+            subtitle: const Text(
+              'Password-protected copy — keep the password safe',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            enabled: !busy,
+            onTap: busy ? null : onCreateEncryptedBackup,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.lock_open_rounded),
+            title: const Text('Restore encrypted backup'),
+            subtitle: const Text('Enter the backup password to restore'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            enabled: !busy,
+            onTap: busy ? null : onRestoreEncrypted,
           ),
           Divider(height: 1, color: AppColors.lineColor(context)),
           ListTile(
