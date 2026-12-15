@@ -1,0 +1,207 @@
+# NAMU development progress
+
+## Current state
+
+- Branch: `development` (created from `main` without discarding existing uncommitted work)
+- Database schema: **v9**
+- Analyzer: clean
+- Test suite: **62/62 passing**
+- App remains fully offline; all money is integer paise; all dates are local calendar dates.
+
+## Batches
+
+### Batch 5 - Phase 2D (transaction templates and Quick Repeat)
+
+**Implemented features**
+
+- Manual template creation from Settings > Transaction templates (also reachable from the
+  Transactions app bar). Templates capture name, entity, type, amount (paise), payment mode key,
+  default time, recoverability, due/expected dates, category, tags, notes and location.
+- Create a template from an existing transaction via the transaction detail menu. No attachment,
+  settlement allocation or old transaction id is copied.
+- Template list with case-insensitive search across name, entity, category, tag, note, location and
+  payment mode. Template detail acts as a preview of all saved inputs.
+- Edit, rename, duplicate, delete and use-template actions. Using a template opens the transaction
+  form prefilled with a fresh editable draft; nothing is recorded until the user saves.
+- Quick Repeat on transaction detail opens a new independent transaction with today's date and
+  editable amount, entity, type, payment mode, category, tags, notes, location and dates. It never
+  reuses a transaction id, file attachment or repayment allocation, and requires an explicit save.
+
+**Database migrations**
+
+- v8 -> v9 is additive: `transaction_templates` and `template_tags` tables plus indexes
+  (`idx_transaction_templates_name`, `idx_transaction_templates_entity`, `idx_template_tags_tag`).
+- No balance column, transaction row or recurring row is changed. No calculated balance is stored.
+- Backup/restore exports template tables and counts; older backups without the new keys restore
+  cleanly. Restore skips orphan template rows/links and clears invalid category references.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `62/62 passed` (adds v8->v9 migration, template CRUD/search/rename/duplicate,
+  create-from-transaction, Quick Repeat independence, backup/older-backup and relationship
+  validation coverage).
+
+**Commit / push**
+
+- Commit: `7e58a07` (`feat: add transaction templates and quick repeat`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
+### Batch 4 - Phase 2C (recurring transactions)
+
+**Implemented features**
+
+- Local recurring transaction rules (repeat entries): daily/weekly/monthly/yearly/custom interval,
+  start date, optional end date, next due date, active/pause/resume, edit, delete, and occurrence
+  history.
+- Rule captures entity, transaction type (send/receive), amount (paise), payment mode key (built-in
+  or custom), category, tags, notes/location, and recoverable flag for sends.
+- Due handling is local-only and idempotent: missed due dates create pending occurrences (no
+  duplicates). Rules can auto-create transactions or require manual confirmation per occurrence.
+- App startup performs a best-effort local due check (no blocking, no cloud). Settings includes a
+  Recurring transactions screen for review/generate/skip/process-due actions.
+
+**Database migrations**
+
+- v7 -> v8 is additive: `recurring_rules`, `recurring_rule_tags`, `recurring_occurrences` tables +
+  indexes (`idx_recurring_rules_next`, `idx_recurring_rules_entity`, `idx_recurring_occurrences_rule`).
+- Existing data unchanged. Backup/restore includes recurring tables and restores them after
+  entities/transactions/tags; older backups missing these tables restore gracefully.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `57/57 passed` (adds recurring migration v6->v8, due-occurrence/idempotent
+  generation, auto-create no-duplicates, backup/restore coverage).
+
+**Commit / push**
+
+- Commit: `61b94ae` (`feat: add recurring transactions`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
+### Batch 3 - Phase 2B (custom payment modes)
+
+**Implemented features**
+
+- Custom (user-defined) payment modes can be created/deleted from Settings > Payment modes and
+  created inline from the transaction form. Built-in modes remain available.
+- Transactions store the selected mode as a text key (`payment_mode` column, existing schema);
+  built-in modes use enum keys, custom modes use the saved name. Existing rows remain valid.
+- Transaction form, filter sheet, list/detail labels, reports/dashboard grouping, Excel/PDF export,
+  and Excel import support custom mode keys/labels. Import resolves/creates custom modes when needed.
+- Deleting a custom mode does not change existing transactions or balances.
+
+**Database migrations**
+
+- v6 -> v7 is additive: `payment_modes` table + `idx_payment_modes_name` index.
+- No transaction table rewrite; existing `transactions.payment_mode` values remain compatible.
+- Backup/restore includes `payment_modes` (compatible with older backups missing the table).
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `53/53 passed` (adds custom payment mode CRUD/filter/backup-restore preservation and v5->v7 migration coverage).
+
+**Commit / push**
+
+- Commit: `73006d8` (`feat: add custom payment modes`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
+### Batch 2 — Phase 2A start (categories, tags, organization filters)
+
+**Implemented features**
+
+- Optional transaction categories (one per entry) and tags (many per entry).
+- Categories/tags are user-managed (create/rename/archive/delete) from Settings and from the
+  transaction form pickers; deleting a label never changes money or balances.
+- Transaction form, detail, list chips, and filter sheet support category/tag selection and filtering.
+- Transaction search now matches category and tag names in addition to existing fields.
+- Excel export/import now carries Category/Tags columns (import auto-creates missing labels).
+
+**Database migrations**
+
+- v5 → v6 is additive: `categories`, `tags`, `transaction_tags` tables; `transactions.category_id`;
+  indexes `idx_transactions_category`, `idx_transaction_tags_tag`.
+- Existing rows remain valid (uncategorized/untagged). Backup/restore now includes the new tables.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `52/52 passed` (includes new organization + v5→v6 migration/backup-restore coverage).
+
+**Commit / push**
+
+- Commit: `a54dbb32f530b459d5693ec9de9a58887fb088a9` (`feat: add transaction categories and tags`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
+### Batch 1 — Phase 1.2 completion (overdue, aging, credit limits)
+
+**Implemented features**
+
+- Allocation-aware recoverable exposure: only active recoverable SENDs with positive
+  remaining amount are receivables; fully settled and non-recoverable sends are excluded.
+- Four aging buckets (`Not Due`, `0–30`, `31–60`, `61+`) computed against remaining paise.
+- `due_date` takes precedence; `expected_return_date` is a fallback and a review warning.
+- Home/Reports overdue summaries, aging chart, entity ranking and oldest overdue list.
+- Dedicated Overdue screen with entity/type/date/amount/aging/due-status filters and sorting.
+- Entity profile: original recoverable, total repaid, remaining outstanding, overdue,
+  upcoming due, aging breakdown, oldest overdue, expected-return warnings and credit status.
+- Optional per-entity soft credit limit with available/exceeded amounts.
+- Credit-limit warning requires acknowledgement ("Continue anyway") before a recoverable
+  send is saved; it never blocks the transaction.
+- Riverpod providers watch `dataRevisionProvider`; all arithmetic stays in `FinanceService`.
+
+**Database migrations**
+
+- v4 → v5 is additive: `entities.credit_limit_paise`, `idx_entities_credit_limit`,
+  `idx_transactions_due_date`, `idx_transactions_expected_return_date`.
+- Existing rows are preserved and get `NULL` credit limit (= no limit).
+- Backup/restore preserves credit limits, due/expected-return dates and repayment links.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `45/45 passed` (28 prior tests + 17 Phase 1.2 tests).
+
+**Commit / push**
+
+- Commit: `219fc01e2a86c0eb5e998803f0106614477803bc` (`feat: complete phase 1.2 overdue, aging and credit limits`)
+- GitHub push: succeeded to `origin/development` (verified with `git ls-remote`: same hash)
+
+**Known issues**
+
+- No physical Android device is connected, so on-device install/camera/notification checks
+  are not yet verified.
+- Release APKs are stale and were not rebuilt in this batch.
+
+## Pending features
+
+- **Phase 2:** contact picker, global search, bulk actions, attachment viewer improvements.
+  (Done in Phase 2 so far: categories/tags, custom payment modes, recurring transactions,
+  templates/quick repeat.)
+- **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
+  custom-period entity statements.
+- **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,
+  encrypted backup.
+- **Phase 5:** multiple books, English/Hindi/Gujarati localization, Android shortcuts/widgets,
+  accessibility improvements.
+
+## Conventions
+
+- Never force-push.
+- Never commit secrets, signing keys, `.env` files, local databases, personal data or
+  generated sensitive backups.
+- Each verified batch is formatted, analyzed, tested, committed and pushed separately.
+
+
+## Manual device verification pending (not fully tested)
+
+- Camera/gallery attachment capture and file viewing on a real Android device.
+- Local notification/reminder behavior and scheduled reminder delivery.
+- Real-device install/permissions UX and share/open flows.
+- Android shortcuts/widgets (Phase 5, not implemented).

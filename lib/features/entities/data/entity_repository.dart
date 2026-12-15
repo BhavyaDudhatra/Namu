@@ -1,0 +1,244 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../../../core/database/app_database.dart';
+import '../../../shared/models/enums.dart';
+import '../../../shared/models/ledger_entity.dart';
+import '../../activity/data/activity_log_repository.dart';
+
+enum EntityDeleteResult { deleted, archived }
+
+/// All reads/writes for entities. Financial values are always aggregated from
+/// the database, never cached on the entity row.
+class EntityRepository {
+  EntityRepository(this._database, this._activity);
+
+  final AppDatabase _database;
+  final ActivityLogRepository _activity;
+
+  Future<int> create(LedgerEntity entity) async {
+    final db = await _database.database;
+    return db.transaction<int>((txn) async {
+      final id = await txn.insert('entities', entity.toMap());
+      await _activity.log(
+        action: 'entity.created',
+        entityId: id,
+        description:
+            'Created ${entity.type.label.toLowerCase()} '
+            '"${entity.displayName}"',
+        executor: txn,
+      );
+      return id;
+    });
+  }
+
+  Future<void> update(LedgerEntity entity) async {
+    final id = entity.id;
+    if (id == null) throw ArgumentError('Entity id is required for updates.');
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await txn.update(
+        'entities',
+        entity.toMap()..remove('id'),
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await _activity.log(
+        action: 'entity.updated',
+        entityId: id,
+        description: 'Updated "${entity.displayName}"',
+        executor: txn,
+      );
+    });
+  }
+
+  Future<void> setArchived(int id, bool archived) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      await txn.update(
+        'entities',
+        {
+          'is_archived': archived ? 1 : 0,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await _activity.log(
+        action: archived ? 'entity.archived' : 'entity.restored',
+        entityId: id,
+        description: archived
+            ? 'Archived entity #$id (history preserved)'
+            : 'Restored entity #$id',
+        executor: txn,
+      );
+    });
+  }
+
+  /// Deletes an entity only when it has no transactions. Otherwise the entity
+  /// is archived so financial history is never silently destroyed.
+  Future<EntityDeleteResult> deleteOrArchive(int id) async {
+    final db = await _database.database;
+    return db.transaction<EntityDeleteResult>((txn) async {
+      final rows = await txn.rawQuery(
+        'SELECT COUNT(*) AS c FROM transactions WHERE entity_id = ?',
+        [id],
+      );
+      final count = Sqflite.firstIntValue(rows) ?? 0;
+      if (count > 0) {
+        await txn.update(
+          'entities',
+          {
+            'is_archived': 1,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          },
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        await _activity.log(
+          action: 'entity.archived',
+          entityId: id,
+          description: 'Archived entity #$id; $count transactions preserved',
+          executor: txn,
+        );
+        return EntityDeleteResult.archived;
+      }
+      await _activity.log(
+        action: 'entity.deleted',
+        entityId: id,
+        description: 'Deleted empty entity #$id',
+        executor: txn,
+      );
+      await txn.delete('entities', where: 'id = ?', whereArgs: [id]);
+      return EntityDeleteResult.deleted;
+    });
+  }
+
+  Future<EntityLedger?> getLedger(int id) async {
+    final rows = await _ledgerQuery(extraWhere: 'e.id = ?', args: [id]);
+    if (rows.isEmpty) return null;
+    return _mapLedger(rows.first);
+  }
+
+  Future<List<EntityLedger>> getLedgers({
+    EntityType? type,
+    bool includeArchived = true,
+    String? search,
+  }) async {
+    final where = <String>[];
+    final args = <Object?>[];
+    if (!includeArchived) {
+      where.add('e.is_archived = 0');
+    }
+    if (type != null) {
+      where.add('e.type = ?');
+      args.add(type.name);
+    }
+    final trimmed = search?.trim();
+    if (trimmed != null && trimmed.isNotEmpty) {
+      where.add('(e.name LIKE ? COLLATE NOCASE OR e.phone LIKE ?)');
+      final like = '%$trimmed%';
+      args.add(like);
+      args.add(like);
+    }
+    final rows = await _ledgerQuery(
+      extraWhere: where.isEmpty ? null : where.join(' AND '),
+      args: args,
+    );
+    return rows.map(_mapLedger).toList();
+  }
+
+  Future<List<EntityLedger>> getAllLedgers() => getLedgers();
+
+  Future<EntityLedger?> findByNameAndType(String name, EntityType type) async {
+    final rows = await _ledgerQuery(
+      extraWhere: 'e.name = ? COLLATE NOCASE AND e.type = ?',
+      args: [name.trim(), type.name],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return _mapLedger(rows.first);
+  }
+
+  Future<int> transactionCount(int entityId) async {
+    final db = await _database.database;
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) AS c FROM transactions WHERE entity_id = ?',
+      [entityId],
+    );
+    return Sqflite.firstIntValue(rows) ?? 0;
+  }
+
+  Future<Map<EntityType, int>> activeCounts() async {
+    final db = await _database.database;
+    final rows = await db.rawQuery(
+      'SELECT type, COUNT(*) AS c FROM entities '
+      'WHERE is_archived = 0 GROUP BY type',
+    );
+    final result = <EntityType, int>{
+      EntityType.person: 0,
+      EntityType.business: 0,
+    };
+    for (final row in rows) {
+      result[entityTypeFromDb(row['type'])] = (row['c'] as num?)?.toInt() ?? 0;
+    }
+    return result;
+  }
+
+  Future<List<Map<String, Object?>>> rawEntities() async {
+    final db = await _database.database;
+    return db.query('entities', orderBy: 'id ASC');
+  }
+
+  Future<List<Map<String, Object?>>> rawEntitiesForBackup() => rawEntities();
+
+  Future<List<Map<String, Object?>>> _ledgerQuery({
+    String? extraWhere,
+    List<Object?> args = const [],
+    int? limit,
+  }) async {
+    final db = await _database.database;
+    final whereSql = extraWhere == null ? '' : 'WHERE $extraWhere';
+    final limitSql = limit == null ? '' : 'LIMIT $limit';
+    return db.rawQuery('''
+      SELECT e.*,
+        COALESCE(SUM(CASE WHEN t.transaction_type = 'send'
+          THEN t.amount_paise ELSE 0 END), 0) AS total_sent_paise,
+        COALESCE(SUM(CASE WHEN t.transaction_type = 'send' AND t.is_recoverable = 1
+          THEN t.amount_paise ELSE 0 END), 0) AS recoverable_sent_paise,
+        COALESCE(SUM(CASE WHEN t.transaction_type = 'receive'
+          THEN t.amount_paise ELSE 0 END), 0) AS total_received_paise,
+        COALESCE((
+          SELECT SUM(a.allocated_amount_paise)
+          FROM receivable_allocations a
+          JOIN transactions rt ON rt.id = a.recoverable_transaction_id
+          WHERE rt.entity_id = e.id
+        ), 0) AS allocated_repaid_paise,
+        COUNT(t.id) AS transaction_count,
+        MAX(t.transaction_date) AS last_transaction_date
+      FROM entities e
+      LEFT JOIN transactions t ON t.entity_id = e.id
+      $whereSql
+      GROUP BY e.id
+      ORDER BY e.name COLLATE NOCASE ASC, e.id ASC
+      $limitSql
+    ''', args);
+  }
+
+  EntityLedger _mapLedger(Map<String, Object?> row) {
+    final entity = LedgerEntity.fromMap(row);
+    final lastDate = (row['last_transaction_date'] as String?)?.trim();
+    return EntityLedger(
+      entity: entity,
+      totalSentPaise: (row['total_sent_paise'] as num?)?.toInt() ?? 0,
+      recoverableSentPaise:
+          (row['recoverable_sent_paise'] as num?)?.toInt() ?? 0,
+      totalReceivedPaise: (row['total_received_paise'] as num?)?.toInt() ?? 0,
+      allocatedRepaymentPaise:
+          (row['allocated_repaid_paise'] as num?)?.toInt() ?? 0,
+      transactionCount: (row['transaction_count'] as num?)?.toInt() ?? 0,
+      lastTransactionDate: (lastDate == null || lastDate.isEmpty)
+          ? null
+          : DateTime.tryParse(lastDate),
+    );
+  }
+}

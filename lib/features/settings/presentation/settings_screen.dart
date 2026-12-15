@@ -1,0 +1,1056 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/constants/app_constants.dart';
+import '../../../core/services/attachment_service.dart';
+import '../../../core/services/backup_service.dart';
+import '../../../core/services/excel_export_service.dart';
+import '../../../core/services/excel_import_service.dart';
+import '../../../core/services/notification_service.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/app_date.dart';
+import '../../../shared/models/app_settings.dart';
+import '../../../shared/models/filters.dart';
+import '../../../shared/providers/app_providers.dart';
+import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/export_sheet.dart';
+import '../../security/presentation/pin_setup_screen.dart';
+import '../../transactions/presentation/organization_screen.dart';
+import '../../transactions/presentation/payment_modes_screen.dart';
+import '../../transactions/presentation/recurring_screen.dart';
+import '../../transactions/presentation/templates_screen.dart';
+
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _busy = false;
+  String _busyLabel = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final settingsValue = ref.watch(appSettingsProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: SafeArea(
+        bottom: false,
+        child: AsyncView<AppSettings>(
+          value: settingsValue,
+          onRetry: () => ref.invalidate(appSettingsProvider),
+          data: (settings) => RefreshIndicator(
+            onRefresh: () => ref.read(appSettingsProvider.notifier).reload(),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+              children: [
+                if (_busy) ...[
+                  _BusyBanner(label: _busyLabel),
+                  const SizedBox(height: 12),
+                ],
+                _ProfileCard(settings: settings),
+                const SectionTitle(title: 'Appearance'),
+                _ThemeSelector(settings: settings),
+                const SectionTitle(title: 'Reminders & notifications'),
+                AppCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: settings.notificationsEnabled,
+                        onChanged: _busy
+                            ? null
+                            : (value) => _run(
+                                'Updating notifications…',
+                                () => ref
+                                    .read(appSettingsProvider.notifier)
+                                    .setNotificationsEnabled(value),
+                              ),
+                        title: const Text('Local notifications'),
+                        subtitle: const Text(
+                          'Due-date reminders scheduled on this device',
+                        ),
+                        secondary: const Icon(
+                          Icons.notifications_active_outlined,
+                        ),
+                      ),
+                      Divider(height: 1, color: AppColors.lineColor(context)),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.schedule_rounded),
+                        title: const Text('Reminder time'),
+                        subtitle: Text(
+                          AppDate.displayTime(settings.reminderTime),
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        enabled: settings.notificationsEnabled && !_busy,
+                        onTap: () => _pickReminderTime(settings),
+                      ),
+                    ],
+                  ),
+                ),
+                const SectionTitle(
+                  title: 'Organization',
+                  subtitle: 'Optional categories and tags for your entries',
+                ),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.category_outlined),
+                    title: const Text('Categories & tags'),
+                    subtitle: const Text(
+                      'Create labels, then select them while adding a transaction',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const OrganizationScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.payments_outlined),
+                    title: const Text('Payment modes'),
+                    subtitle: const Text(
+                      'Manage custom modes used in transactions',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const PaymentModesScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.bookmark_border_rounded),
+                    title: const Text('Transaction templates'),
+                    subtitle: const Text(
+                      'Save reusable entries and repeat them in one tap',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const TemplatesScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.repeat_rounded),
+                    title: const Text('Recurring transactions'),
+                    subtitle: const Text(
+                      'Schedule repeating entries and review due items',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const RecurringScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SectionTitle(title: 'Security'),
+                _SecurityCard(settings: settings, busy: _busy, run: _run),
+                const SectionTitle(
+                  title: 'Backup & restore',
+                  subtitle: 'Your complete ledger stays on this device',
+                ),
+                _DataCard(
+                  settings: settings,
+                  busy: _busy,
+                  onCreateBackup: _createBackup,
+                  onRestore: _restoreBackup,
+                  onExportExcel: _exportExcel,
+                  onImportExcel: _importExcel,
+                  onClearData: _clearData,
+                ),
+                const SectionTitle(title: 'About'),
+                _AboutCard(settings: settings),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _run(String label, Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _busyLabel = label;
+    });
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(context, 'Something went wrong: $error', error: true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _busyLabel = '';
+        });
+      }
+    }
+  }
+
+  Future<void> _pickReminderTime(AppSettings settings) async {
+    final parts = settings.reminderTime.split(':');
+    final initial = TimeOfDay(
+      hour: int.tryParse(parts.first) ?? 9,
+      minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
+    );
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: 'Daily reminder notification time',
+    );
+    if (picked == null) return;
+    final value =
+        '${picked.hour.toString().padLeft(2, '0')}:'
+        '${picked.minute.toString().padLeft(2, '0')}';
+    await _run(
+      'Rescheduling reminders…',
+      () => ref.read(appSettingsProvider.notifier).setReminderTime(value),
+    );
+  }
+
+  Future<void> _createBackup() async {
+    await _run('Preparing backup…', () async {
+      final service = BackupService(ref.read(appDatabaseProvider));
+      final bytes = await service.createBackupBytes();
+      await ref.read(appSettingsProvider.notifier).markBackupCompleted();
+      if (!mounted) return;
+      await showExportOptions(
+        context,
+        bytes: bytes,
+        fileName:
+            'NAMU_backup_${_fileStamp(DateTime.now())}'
+            '.${AppConstants.backupExtension}',
+        mimeType: 'application/zip',
+        title: 'Save NAMU backup',
+        subtitle:
+            'One file with all entities, transactions, reminders and '
+            'attachment files.',
+      );
+    });
+  }
+
+  Future<void> _restoreBackup() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Restore from backup?',
+      message:
+          'This replaces the current ledger with the contents of a NAMU '
+          'backup file. A safety copy of your current data is created first, '
+          'but the current view will change.',
+      confirmLabel: 'Choose file',
+      icon: Icons.restore_rounded,
+    );
+    if (!confirmed) return;
+
+    final file = await _pickFile(
+      title: 'Select NAMU backup',
+      extensions: const ['zip', 'namu'],
+    );
+    if (file == null) return;
+    await _run('Validating backup…', () async {
+      final bytes = await _readFile(file);
+      final service = BackupService(ref.read(appDatabaseProvider));
+      final manifest = await service.inspect(bytes);
+      if (!mounted) return;
+      final confirmedRestore = await _confirmManifest(manifest);
+      if (!confirmedRestore) return;
+      final result = await service.restore(bytes: bytes);
+      ref.read(dataRevisionProvider.notifier).bump();
+      final settings = ref.read(appSettingsProvider).value;
+      await ref.read(appSettingsProvider.notifier).reload();
+      await ref
+          .read(reminderRepositoryProvider)
+          .rescheduleAllPending(
+            notificationTime:
+                ref.read(appSettingsProvider).value?.reminderTime ??
+                settings?.reminderTime ??
+                AppConstants.defaultReminderTime,
+          );
+      if (!mounted) return;
+      await _showRestoreResult(result);
+    });
+  }
+
+  Future<bool> _confirmManifest(Map<String, Object?> manifest) async {
+    final counts = manifest['counts'];
+    final created =
+        manifest['createdAtLocal'] as String? ??
+        (manifest['createdAt'] as String? ?? '');
+    String countOf(String key) {
+      if (counts is Map) return '${counts[key] ?? 0}';
+      return '0';
+    }
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.fact_check_outlined),
+        title: const Text('Backup verified'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Created: ${created.isEmpty ? 'unknown' : created}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            _BackupCount(label: 'Entities', value: countOf('entities')),
+            _BackupCount(label: 'Transactions', value: countOf('transactions')),
+            _BackupCount(label: 'Attachments', value: countOf('attachments')),
+            _BackupCount(label: 'Reminders', value: countOf('reminders')),
+            const SizedBox(height: 10),
+            Text(
+              'A safety backup of your current data will be saved before the '
+              'restore. This cannot be undone from inside the app.',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context), height: 1.4),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Restore now'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _showRestoreResult(RestoreResult result) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.check_circle_outline_rounded),
+        title: const Text('Restore complete'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _BackupCount(label: 'Entities', value: '${result.entities}'),
+            _BackupCount(
+              label: 'Transactions',
+              value: '${result.transactions}',
+            ),
+            _BackupCount(label: 'Attachments', value: '${result.attachments}'),
+            _BackupCount(label: 'Reminders', value: '${result.reminders}'),
+            _BackupCount(label: 'Templates', value: '${result.templates}'),
+            if (result.preRestoreBackupPath != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Your previous data was saved at:\n'
+                '${result.preRestoreBackupPath}',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: AppColors.muted(context)),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Text(
+              'Your PIN remains unchanged because it lives in secure '
+              'storage, not in the backup.',
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context), height: 1.4),
+            ),
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _exportExcel() async {
+    final ledgers = await ref.read(allEntityLedgersProvider.future);
+    final transactions = await ref
+        .read(transactionRepositoryProvider)
+        .query(const TransactionFilter());
+    if (!mounted) return;
+    final bytes = ExcelExportService.buildCompleteWorkbook(
+      transactions: transactions,
+      ledgers: ledgers,
+    );
+    await showExportOptions(
+      context,
+      bytes: bytes,
+      fileName: ExcelExportService.completeFileName(),
+      mimeType:
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      title: 'Export complete Excel workbook',
+      subtitle:
+          'All Transactions, People Ledger, Business Ledger, Outstanding '
+          'Balances and Financial Summary.',
+    );
+  }
+
+  Future<void> _importExcel() async {
+    final file = await _pickFile(
+      title: 'Select NAMU Excel workbook',
+      extensions: const ['xlsx', 'xls'],
+    );
+    if (file == null) return;
+    await _run('Importing workbook…', () async {
+      final bytes = await _readFile(file);
+      final service = ExcelImportService(
+        ref.read(entityRepositoryProvider),
+        ref.read(transactionRepositoryProvider),
+        ref.read(organizationRepositoryProvider),
+        ref.read(paymentModeRepositoryProvider),
+      );
+      final result = await service.import(bytes);
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          icon: Icon(
+            result.failed == 0
+                ? Icons.check_circle_outline_rounded
+                : Icons.info_outline_rounded,
+          ),
+          title: const Text('Import finished'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(result.summary),
+              if (result.messages.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  height: 140,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final message in result.messages.take(20))
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              '· $message',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppColors.muted(context)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  Future<void> _clearData() async {
+    final first = await showConfirmDialog(
+      context,
+      title: 'Clear all NAMU data?',
+      message:
+          'Every entity, transaction, reminder, attachment and activity log '
+          'will be deleted from this device. Your PIN and theme settings stay. '
+          'Create a backup first if you may need this data.',
+      confirmLabel: 'Continue',
+      destructive: true,
+      icon: Icons.warning_amber_rounded,
+    );
+    if (!first) return;
+    if (!mounted) return;
+    final second = await showConfirmDialog(
+      context,
+      title: 'This cannot be undone',
+      message:
+          'Type-free double confirmation: permanently erase the entire local '
+          'ledger now?',
+      confirmLabel: 'Erase everything',
+      destructive: true,
+      icon: Icons.delete_forever_rounded,
+    );
+    if (!second) return;
+    await _run('Clearing local data…', () async {
+      await AttachmentService.instance.deleteAllFiles();
+      await NotificationService.instance.cancelAll();
+      await ref.read(appDatabaseProvider).clearAllData();
+      ref.read(dataRevisionProvider.notifier).bump();
+      ref.read(transactionFilterProvider.notifier).clearAll();
+      if (!mounted) return;
+      showAppSnackBar(context, 'All ledger data has been cleared.');
+    });
+  }
+
+  Future<PlatformFile?> _pickFile({
+    required String title,
+    required List<String> extensions,
+  }) async {
+    try {
+      return await FilePicker.pickFile(
+        dialogTitle: title,
+        type: FileType.custom,
+        allowedExtensions: extensions,
+      );
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          'Could not open the file picker: $error',
+          error: true,
+        );
+      }
+      return null;
+    }
+  }
+
+  Future<Uint8List> _readFile(PlatformFile file) async {
+    final path = file.path;
+    if (path == null) {
+      throw const FormatException('The selected file could not be read.');
+    }
+    return File(path).readAsBytes();
+  }
+
+  static String _fileStamp(DateTime value) {
+    String two(int number) => number.toString().padLeft(2, '0');
+    return '${value.year}${two(value.month)}${two(value.day)}_'
+        '${two(value.hour)}${two(value.minute)}';
+  }
+}
+
+class _BusyBanner extends StatelessWidget {
+  const _BusyBanner({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return InfoBanner(
+      icon: Icons.hourglass_top_rounded,
+      message: label,
+      color: Theme.of(context).colorScheme.primary,
+      action: const SizedBox(
+        width: 16,
+        height: 16,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+    );
+  }
+}
+
+class _ProfileCard extends ConsumerWidget {
+  const _ProfileCard({required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final name = settings.profileName.trim();
+    return AppCard(
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              gradient: AppColors.heroGradient,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Text(
+              name.isEmpty ? 'N' : name.substring(0, 1).toUpperCase(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name.isEmpty ? 'NAMU ledger' : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Offline · stored only on this device',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: AppColors.muted(context)),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Edit profile name',
+            onPressed: () => _editName(context, ref),
+            icon: const Icon(Icons.edit_outlined, size: 20),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editName(BuildContext context, WidgetRef ref) async {
+    final controller = TextEditingController(text: settings.profileName);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Your name'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          maxLength: 60,
+          decoration: const InputDecoration(
+            labelText: 'Display name',
+            hintText: 'Shown on the lock screen',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result == null) return;
+    await ref.read(appSettingsProvider.notifier).setProfileName(result);
+  }
+}
+
+class _ThemeSelector extends ConsumerWidget {
+  const _ThemeSelector({required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AppCard(
+      padding: const EdgeInsets.all(8),
+      child: Row(
+        children: [
+          for (final preference in ThemePreference.values)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => ref
+                      .read(appSettingsProvider.notifier)
+                      .setTheme(preference),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: settings.theme == preference
+                          ? Theme.of(context).colorScheme.primary
+                                .withValues(alpha: 0.10)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: settings.theme == preference
+                            ? Theme.of(context).colorScheme.primary
+                            : Colors.transparent,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          preference.icon,
+                          size: 21,
+                          color: settings.theme == preference
+                              ? Theme.of(context).colorScheme.primary
+                              : AppColors.muted(context),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          preference.label.split(' ').first,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 10.5,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SecurityCard extends ConsumerWidget {
+  const _SecurityCard({
+    required this.settings,
+    required this.busy,
+    required this.run,
+  });
+
+  final AppSettings settings;
+  final bool busy;
+  final Future<void> Function(String label, Future<void> Function() action) run;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Column(
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              settings.pinEnabled
+                  ? Icons.lock_rounded
+                  : Icons.lock_open_rounded,
+              color: settings.pinEnabled
+                  ? Theme.of(context).colorScheme.primary
+                  : AppColors.muted(context),
+            ),
+            title: Text(settings.pinEnabled ? 'PIN is enabled' : 'App PIN'),
+            subtitle: Text(
+              settings.pinEnabled
+                  ? 'A PIN is required when NAMU opens'
+                  : 'Protect the ledger with a 4–6 digit PIN',
+            ),
+            trailing: settings.pinEnabled
+                ? PopupMenuButton<String>(
+                    enabled: !busy,
+                    tooltip: 'PIN options',
+                    onSelected: (value) async {
+                      if (value == 'change') {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                const PinSetupScreen(changeMode: true),
+                          ),
+                        );
+                      } else if (value == 'disable') {
+                        final confirmed = await showConfirmDialog(
+                          context,
+                          title: 'Disable PIN?',
+                          message:
+                              'NAMU will open without asking for a PIN or '
+                              'biometrics. You can enable it again later.',
+                          confirmLabel: 'Disable',
+                          destructive: true,
+                        );
+                        if (!confirmed) return;
+                        await run(
+                          'Disabling PIN…',
+                          () => ref
+                              .read(appSettingsProvider.notifier)
+                              .disablePin(),
+                        );
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 'change', child: Text('Change PIN')),
+                      PopupMenuItem(
+                        value: 'disable',
+                        child: Text('Disable PIN'),
+                      ),
+                    ],
+                  )
+                : FilledButton.tonal(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const PinSetupScreen(),
+                              ),
+                            );
+                          },
+                    child: const Text('Set up'),
+                  ),
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: settings.biometricEnabled,
+            onChanged: settings.pinEnabled && !busy
+                ? (value) => run(
+                    'Checking biometrics…',
+                    () => ref
+                        .read(appSettingsProvider.notifier)
+                        .setBiometricEnabled(value),
+                  )
+                : null,
+            title: const Text('Biometric unlock'),
+            subtitle: Text(
+              settings.pinEnabled
+                  ? 'Use the device fingerprint / face sensor'
+                  : 'Enable a PIN first',
+            ),
+            secondary: const Icon(Icons.fingerprint_rounded),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DataCard extends StatelessWidget {
+  const _DataCard({
+    required this.settings,
+    required this.busy,
+    required this.onCreateBackup,
+    required this.onRestore,
+    required this.onExportExcel,
+    required this.onImportExcel,
+    required this.onClearData,
+  });
+
+  final AppSettings settings;
+  final bool busy;
+  final Future<void> Function() onCreateBackup;
+  final Future<void> Function() onRestore;
+  final Future<void> Function() onExportExcel;
+  final Future<void> Function() onImportExcel;
+  final Future<void> Function() onClearData;
+
+  @override
+  Widget build(BuildContext context) {
+    final lastBackup = settings.lastBackupAt;
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Column(
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.backup_outlined),
+            title: const Text('Create backup file'),
+            subtitle: Text(
+              lastBackup == null
+                  ? 'Database + attachments in one .namu.zip file'
+                  : 'Last backup ${AppDate.displayDate(lastBackup)} at '
+                        '${AppDate.displayTime(AppDate.isoTime(lastBackup))}',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            enabled: !busy,
+            onTap: busy ? null : onCreateBackup,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.restore_rounded),
+            title: const Text('Restore from backup'),
+            subtitle: const Text('Validated before anything is replaced'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            enabled: !busy,
+            onTap: busy ? null : onRestore,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.grid_on_rounded),
+            title: const Text('Export complete Excel workbook'),
+            subtitle: const Text(
+              'Transactions, ledgers, outstanding and summary sheets',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            enabled: !busy,
+            onTap: busy ? null : onExportExcel,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.upload_file_rounded),
+            title: const Text('Import transactions from Excel'),
+            subtitle: const Text('Safe to repeat — duplicates are skipped'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            enabled: !busy,
+            onTap: busy ? null : onImportExcel,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              Icons.delete_forever_rounded,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            title: Text(
+              'Clear all data',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+            subtitle: const Text('Irreversible — back up first'),
+            enabled: !busy,
+            onTap: busy ? null : onClearData,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AboutCard extends StatelessWidget {
+  const _AboutCard({required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  gradient: AppColors.heroGradient,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const Text(
+                  'N',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppConstants.appName,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.5,
+                      ),
+                    ),
+                    Text(
+                      'Version ${AppConstants.appVersion} '
+                      '(build ${AppConstants.appBuild})',
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: AppColors.muted(context)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            AppConstants.appTagline,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.muted(context)),
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1),
+          const SizedBox(height: 12),
+          Text(
+            'Privacy',
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'NAMU never connects to the internet, has no accounts or cloud '
+            'sync, and does not collect analytics. Your ledger, attachments '
+            'and reminders live in this device\'s private app storage. '
+            'Currency: INR (₹). Dates: DD-MM-YYYY.',
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: AppColors.muted(context), height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BackupCount extends StatelessWidget {
+  const _BackupCount({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: AppColors.muted(context)),
+            ),
+          ),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+}
