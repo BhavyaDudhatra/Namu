@@ -34,8 +34,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `ac6da75` (`feat: add local contact import`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 **Manual device verification pending**
 
