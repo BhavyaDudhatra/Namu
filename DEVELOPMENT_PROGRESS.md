@@ -30,8 +30,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `9dc2425` (`feat: add Android shortcuts and home screen widget`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 **Manual device verification pending**
 
