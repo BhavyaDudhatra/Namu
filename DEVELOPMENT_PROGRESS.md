@@ -28,8 +28,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `9a377bf` (`feat: add duplicate warnings and audit log viewer`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 13 - Phase 4A (trash / undo)
 
