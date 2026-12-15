@@ -9,6 +9,8 @@
     <!-- Camera is used only when the user chooses to take a live photo attachment. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- Contacts are read only after the user opens Import contacts and grants access. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
 
     <application
         android:label="NAMU"

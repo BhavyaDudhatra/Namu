@@ -9,6 +9,7 @@ import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/ledger_tiles.dart';
 import '../../settings/presentation/settings_screen.dart';
+import 'contact_import_screen.dart';
 import 'entity_detail_screen.dart';
 import 'entity_form_screen.dart';
 
@@ -43,6 +44,13 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
       appBar: AppBar(
         title: const Text('Entities'),
         actions: [
+          IconButton(
+            tooltip: 'Import contacts',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ContactImportScreen()),
+            ),
+            icon: const Icon(Icons.contacts_outlined),
+          ),
           IconButton(
             tooltip: 'Add entity',
             onPressed: _openCreate,

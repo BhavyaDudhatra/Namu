@@ -5,10 +5,41 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v9**
 - Analyzer: clean
-- Test suite: **62/62 passing**
+- Test suite: **65/65 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 6 - Phase 2E (local contact import)
+
+**Implemented features**
+
+- Entities > Contacts icon opens a local contact picker. Android asks for `READ_CONTACTS` only
+  when the user opens this screen; no other platform requests contact access.
+- Device contacts are listed with name, phone and email, with search and multi-select. The user
+  chooses which contacts to import and whether they become people or businesses.
+- Import copies only name, phone and email into local entities. Opening balance, credit limit,
+  address, notes and all financial history are never imported.
+- Existing entities with the same name and type are skipped, as are duplicate names within the
+  selection, so importing twice does not create silent duplicates.
+- Nothing is uploaded; there remains no internet permission or network code.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `65/65 passed` (adds contact parsing/deduplication, local method-channel behavior,
+  duplicate-safe entity import and no-financial-fields coverage).
+- `flutter build apk --debug --no-pub`: succeeded (Kotlin contact channel and manifest compile).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
+**Manual device verification pending**
+
+- Real-device contact permission prompt, grant/deny flow and selected-contact import UX.
 
 ### Batch 5 - Phase 2D (transaction templates and Quick Repeat)
 
@@ -181,9 +212,9 @@
 
 ## Pending features
 
-- **Phase 2:** contact picker, global search, bulk actions, attachment viewer improvements.
+- **Phase 2:** global search, bulk actions, attachment viewer improvements.
   (Done in Phase 2 so far: categories/tags, custom payment modes, recurring transactions,
-  templates/quick repeat.)
+  templates/quick repeat, local contact import.)
 - **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
   custom-period entity statements.
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,
@@ -202,6 +233,7 @@
 ## Manual device verification pending (not fully tested)
 
 - Camera/gallery attachment capture and file viewing on a real Android device.
+- Local contact permission prompt and selected-contact import on a real Android device.
 - Local notification/reminder behavior and scheduled reminder delivery.
 - Real-device install/permissions UX and share/open flows.
 - Android shortcuts/widgets (Phase 5, not implemented).

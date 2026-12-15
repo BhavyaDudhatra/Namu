@@ -2,11 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/database/app_database.dart';
+import '../../core/services/contact_picker_service.dart';
 import '../../core/services/finance_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/services/security_service.dart';
 import '../../features/activity/data/activity_log_repository.dart';
 import '../../features/dashboard/data/dashboard_repository.dart';
+import '../../features/entities/data/contact_import_repository.dart';
 import '../../features/entities/data/entity_repository.dart';
 import '../../features/reminders/data/reminder_repository.dart';
 import '../../features/reports/data/overdue_repository.dart';
@@ -55,6 +57,14 @@ final entityRepositoryProvider = Provider<EntityRepository>(
     ref.watch(appDatabaseProvider),
     ref.watch(activityLogRepositoryProvider),
   ),
+);
+
+final contactPickerServiceProvider = Provider<ContactPickerService>(
+  (ref) => ContactPickerService(),
+);
+
+final contactImportRepositoryProvider = Provider<ContactImportRepository>(
+  (ref) => ContactImportRepository(ref.watch(entityRepositoryProvider)),
 );
 
 final transactionRepositoryProvider = Provider<TransactionRepository>(
