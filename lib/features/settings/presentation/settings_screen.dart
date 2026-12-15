@@ -21,6 +21,7 @@ import '../../../shared/models/filters.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/export_sheet.dart';
+import '../../activity/presentation/activity_log_screen.dart';
 import '../../security/presentation/pin_setup_screen.dart';
 import '../../transactions/presentation/organization_screen.dart';
 import '../../transactions/presentation/payment_modes_screen.dart';
@@ -194,6 +195,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     MaterialPageRoute(builder: (_) => const TrashScreen()),
                   ),
                   onClearData: _clearData,
+                ),
+                const SizedBox(height: 12),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.history_rounded),
+                    title: const Text('Activity log'),
+                    subtitle: const Text(
+                      'Every change recorded on this device',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ActivityLogScreen(),
+                      ),
+                    ),
+                  ),
                 ),
                 const SectionTitle(title: 'About'),
                 _AboutCard(settings: settings),

@@ -5,10 +5,31 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v11**
 - Analyzer: clean
-- Test suite: **105/105 passing**
+- Test suite: **107/107 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 14 - Phase 4B (duplicate warnings + audit log viewer)
+
+**Implemented features**
+
+- Transaction form warns before saving when a live entry with the same entity, direction,
+  amount and date (and matching/empty description) already exists, with a "Save anyway"
+  confirmation. Trashed entries and the entry being edited are excluded.
+- Settings > Activity log is a read-only viewer over the existing append-only audit trail,
+  with local text search over actions/descriptions.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `107/107 passed` (2 new tests: duplicate matching/exclusions, audit ordering).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 13 - Phase 4A (trash / undo)
 
@@ -423,8 +444,8 @@
   bulk actions, attachment viewer).
 - **Phase 3:** complete (saved report filters, CSV import/export, cashflow insights,
   custom-period entity statements).
-- **Phase 4:** duplicate warnings, audit log viewer, scheduled local backup, encrypted backup.
-  (Done so far: trash/undo.)
+- **Phase 4:** scheduled local backup, encrypted backup.
+  (Done so far: trash/undo, duplicate warnings, audit log viewer.)
 - **Phase 5:** multiple books, English/Hindi/Gujarati localization, Android shortcuts/widgets,
   accessibility improvements.
 

@@ -596,6 +596,36 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     );
   }
 
+  /// Warns (without blocking) when a very similar live entry already exists
+  /// for this entity, amount and date — a common accidental double entry.
+  Future<bool> _confirmDuplicateIfNeeded(int entityId, int amountPaise) async {
+    final matches = await ref
+        .read(transactionRepositoryProvider)
+        .findLikelyDuplicates(
+          entityId: entityId,
+          type: _type,
+          amountPaise: amountPaise,
+          date: _date,
+          description: _description.text,
+          excludeId: _isEditing ? widget.transactionId : null,
+        );
+    if (matches.isEmpty || !mounted) return true;
+    final first = matches.first;
+    return showConfirmDialog(
+      context,
+      title: 'Possible duplicate entry',
+      message:
+          'A similar ${_type.label.toLowerCase()} of '
+          '${Money.format(amountPaise)} for ${first.entityName} already '
+          'exists on ${AppDate.displayDate(first.date)}'
+          '${first.description?.trim().isNotEmpty == true ? ' ("${first.description!.trim()}")' : ''}. '
+          'Save anyway if this is a separate entry.',
+      confirmLabel: 'Save anyway',
+      destructive: true,
+      icon: Icons.warning_amber_rounded,
+    );
+  }
+
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final entityId = _entityId;
@@ -612,6 +642,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       showAppSnackBar(context, 'Enter a valid amount.', error: true);
       return;
     }
+    if (!await _confirmDuplicateIfNeeded(entityId, amountPaise)) return;
     if (!await _confirmCreditLimitIfNeeded(entityId, amountPaise)) return;
 
     setState(() => _saving = true);

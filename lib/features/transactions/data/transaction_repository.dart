@@ -404,6 +404,39 @@ class TransactionRepository {
     });
   }
 
+  /// Finds live transactions that look like accidental duplicates of the
+  /// given entry: same entity, direction, amount and calendar date, with a
+  /// matching (or empty) description. Used only for a save-time warning.
+  Future<List<LedgerTransaction>> findLikelyDuplicates({
+    required int entityId,
+    required TransactionType type,
+    required int amountPaise,
+    required DateTime date,
+    String? description,
+    int? excludeId,
+  }) async {
+    final db = await _database.database;
+    final rows = await db.rawQuery(
+      '$_joinedSelect '
+      'WHERE t.deleted_at IS NULL '
+      'AND t.entity_id = ? AND t.transaction_type = ? '
+      'AND t.amount_paise = ? AND t.transaction_date = ? '
+      '${excludeId == null ? '' : 'AND t.id <> ? '}'
+      'ORDER BY t.transaction_time DESC, t.id DESC',
+      [entityId, type.name, amountPaise, AppDate.isoDate(date), ?excludeId],
+    );
+    final wanted = (description ?? '').trim().toLowerCase();
+    final matches = <LedgerTransaction>[];
+    for (final row in rows) {
+      final candidate = LedgerTransaction.fromJoinedMap(row);
+      final existing = (candidate.description ?? '').trim().toLowerCase();
+      if (wanted.isEmpty || existing.isEmpty || wanted == existing) {
+        matches.add(candidate);
+      }
+    }
+    return matches;
+  }
+
   Future<LedgerTransaction?> getById(int id) async {
     final db = await _database.database;
     final rows = await db.rawQuery(
