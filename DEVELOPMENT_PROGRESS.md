@@ -30,8 +30,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `3cf8e84` (`feat: add cashflow insights and period entity statements`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 11 - Phase 3A (saved report filters + CSV import/export)
 
