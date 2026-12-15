@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/excel_export_service.dart';
 import '../../../core/services/pdf_export_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -41,7 +42,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reports'),
+        title: Text(
+          AppStrings.of(ref.watch(appSettingsProvider).value?.language).reports,
+        ),
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Export report',

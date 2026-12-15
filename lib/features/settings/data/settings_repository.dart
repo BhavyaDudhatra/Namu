@@ -74,6 +74,9 @@ class SettingsRepository {
   Future<void> setAutoLocalBackupEnabled(bool value) =>
       set(AppConstants.settingAutoLocalBackup, value ? '1' : '0');
 
+  Future<void> setLanguage(String code) =>
+      set(AppConstants.settingLanguage, code);
+
   Future<void> setProfileName(String value) =>
       set(AppConstants.settingProfileName, value);
 

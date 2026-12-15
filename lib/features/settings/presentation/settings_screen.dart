@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/attachment_service.dart';
 import '../../../core/services/backup_service.dart';
 import '../../../core/services/csv_import_service.dart';
@@ -45,9 +46,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final settingsValue = ref.watch(appSettingsProvider);
+    final strings = AppStrings.of(settingsValue.value?.language);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(strings.settings)),
       body: SafeArea(
         bottom: false,
         child: AsyncView<AppSettings>(
@@ -65,6 +67,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _ProfileCard(settings: settings),
                 const SectionTitle(title: 'Appearance'),
                 _ThemeSelector(settings: settings),
+                const SizedBox(height: 12),
+                _LanguageTile(settings: settings),
                 const SectionTitle(title: 'Reminders & notifications'),
                 AppCard(
                   padding: const EdgeInsets.symmetric(
@@ -935,6 +939,51 @@ class _ProfileCard extends ConsumerWidget {
     controller.dispose();
     if (result == null) return;
     await ref.read(appSettingsProvider.notifier).setProfileName(result);
+  }
+}
+
+class _LanguageTile extends ConsumerWidget {
+  const _LanguageTile({required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final strings = AppStrings.of(settings.language);
+    return AppCard(
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.translate_rounded),
+        title: Text(strings.languageLabel),
+        subtitle: Text(
+          '${settings.language.nativeName} (${settings.language.englishName})',
+        ),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () async {
+          final picked = await showDialog<AppLanguage>(
+            context: context,
+            builder: (context) => SimpleDialog(
+              title: Text(AppStrings.of(settings.language).languageLabel),
+              children: [
+                for (final language in AppLanguage.values)
+                  ListTile(
+                    leading: Icon(
+                      settings.language == language
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                    ),
+                    title: Text(language.nativeName),
+                    subtitle: Text(language.englishName),
+                    onTap: () => Navigator.pop(context, language),
+                  ),
+              ],
+            ),
+          );
+          if (picked == null || picked == settings.language) return;
+          await ref.read(appSettingsProvider.notifier).setLanguage(picked);
+        },
+      ),
+    );
   }
 }
 

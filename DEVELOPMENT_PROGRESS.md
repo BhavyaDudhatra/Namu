@@ -5,10 +5,31 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v11**
 - Analyzer: clean
-- Test suite: **118/118 passing**
+- Test suite: **121/121 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 18 - Phase 5B (English/Hindi/Gujarati localization, chrome)
+
+**Implemented features**
+
+- Persisted language setting (English/Hindi/Gujarati) with a Settings > Appearance picker.
+  Bottom-navigation labels and the Entities/Transactions/Reports/Settings titles plus the
+  primary "Add entry"/"Add entity" actions follow the chosen language immediately.
+  Unknown or missing codes fall back to English. Domain content (names, notes typed by the
+  user) is never translated.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `121/121 passed` (3 new tests: string catalogs, fallback, persistence).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 17 - Phase 5A (multiple books)
 
@@ -518,8 +539,8 @@
   custom-period entity statements).
 - **Phase 4:** complete (trash/undo, duplicate warnings, audit log viewer, scheduled local
   backup, encrypted backup).
-- **Phase 5:** English/Hindi/Gujarati localization, Android shortcuts/widgets, accessibility
-  improvements. (Done so far: multiple books.)
+- **Phase 5:** Android shortcuts/widgets, accessibility improvements.
+  (Done so far: multiple books, EN/HI/GU chrome localization.)
 
 ## Conventions
 

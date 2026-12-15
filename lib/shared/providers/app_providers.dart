@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/database/app_database.dart';
 import '../../core/services/contact_picker_service.dart';
 import '../../core/services/finance_service.dart';
@@ -219,6 +220,7 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
       ),
       autoLocalBackupEnabled:
           (values[AppConstants.settingAutoLocalBackup] ?? '0') == '1',
+      language: AppLanguage.fromCode(values[AppConstants.settingLanguage]),
     );
   }
 
@@ -318,6 +320,13 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
       );
     }
     ref.read(appLockProvider.notifier).unlock();
+  }
+
+  Future<void> setLanguage(AppLanguage language) async {
+    final current = _current;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(language: language));
+    await ref.read(settingsRepositoryProvider).setLanguage(language.name);
   }
 
   Future<void> setAutoLocalBackupEnabled(bool enabled) async {

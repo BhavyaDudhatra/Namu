@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/ledger_entity.dart';
 import '../../../shared/providers/app_providers.dart';
@@ -39,10 +40,13 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
       query: _search.text.trim(),
     );
     final ledgers = ref.watch(entityListProvider(args));
+    final strings = AppStrings.of(
+      ref.watch(appSettingsProvider).value?.language,
+    );
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Entities'),
+        title: Text(strings.entities),
         actions: [
           IconButton(
             tooltip: 'Import contacts',
@@ -69,7 +73,7 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openCreate,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add entity'),
+        label: Text(strings.addEntity),
       ),
       body: SafeArea(
         bottom: false,

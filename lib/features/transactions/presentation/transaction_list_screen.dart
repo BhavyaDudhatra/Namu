@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/attachment_service.dart';
 import '../../../core/services/excel_export_service.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_date.dart';
 import '../../../core/utils/money.dart';
@@ -53,6 +54,9 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
     final filter = ref.watch(transactionFilterProvider);
     final transactions = ref.watch(filteredTransactionsProvider);
     final visible = transactions.value ?? const <LedgerTransaction>[];
+    final strings = AppStrings.of(
+      ref.watch(appSettingsProvider).value?.language,
+    );
     final selectedVisible = visible
         .where((t) => _selectedIds.contains(t.id))
         .toList(growable: false);
@@ -62,7 +66,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
         title: Text(
           _selectionMode
               ? '${selectedVisible.length} selected'
-              : 'Transactions',
+              : strings.transactions,
         ),
         actions: [
           if (_selectionMode) ...[
@@ -147,7 +151,7 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
           : FloatingActionButton.extended(
               onPressed: () => _openForm(),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add entry'),
+              label: Text(strings.addEntry),
             ),
       bottomNavigationBar: _selectionMode
           ? _BulkActionBar(

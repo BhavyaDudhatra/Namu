@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/l10n/app_strings.dart';
 
 enum ThemePreference { system, light, dark }
 
@@ -43,6 +44,7 @@ class AppSettings {
     this.reminderTime = AppConstants.defaultReminderTime,
     this.lastBackupAt,
     this.autoLocalBackupEnabled = false,
+    this.language = AppLanguage.en,
   });
 
   final ThemePreference theme;
@@ -53,6 +55,7 @@ class AppSettings {
   final String reminderTime;
   final DateTime? lastBackupAt;
   final bool autoLocalBackupEnabled;
+  final AppLanguage language;
 
   AppSettings copyWith({
     ThemePreference? theme,
@@ -63,6 +66,7 @@ class AppSettings {
     String? reminderTime,
     DateTime? lastBackupAt,
     bool? autoLocalBackupEnabled,
+    AppLanguage? language,
   }) {
     return AppSettings(
       theme: theme ?? this.theme,
@@ -74,6 +78,7 @@ class AppSettings {
       lastBackupAt: lastBackupAt ?? this.lastBackupAt,
       autoLocalBackupEnabled:
           autoLocalBackupEnabled ?? this.autoLocalBackupEnabled,
+      language: language ?? this.language,
     );
   }
 }
