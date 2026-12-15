@@ -216,6 +216,68 @@ class TransactionRepository {
     });
   }
 
+  /// Deletes many transactions in one database transaction and returns their
+  /// attachments so the caller can remove physical files after commit.
+  /// Settlement allocations referencing deleted rows cascade away.
+  Future<List<TransactionAttachment>> deleteMany(Iterable<int> ids) async {
+    final unique = ids.toSet().toList(growable: false);
+    if (unique.isEmpty) return const [];
+    final db = await _database.database;
+    return db.transaction<List<TransactionAttachment>>((txn) async {
+      final all = <TransactionAttachment>[];
+      for (final id in unique) {
+        final attachments = await _attachmentsWith(txn, id);
+        final rows = await txn.query(
+          'transactions',
+          columns: ['entity_id'],
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        if (rows.isEmpty) continue;
+        all.addAll(attachments);
+        await txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
+        await _activity.log(
+          action: 'transaction.deleted',
+          entityId: (rows.first['entity_id'] as num?)?.toInt(),
+          transactionId: id,
+          description: 'Deleted transaction #$id (bulk)',
+          executor: txn,
+        );
+      }
+      return all;
+    });
+  }
+
+  /// Sets (or clears, when [categoryId] is null) the category of many
+  /// transactions in one update. Money and balances are never affected.
+  Future<int> setCategoryMany(Iterable<int> ids, int? categoryId) async {
+    final unique = ids.toSet().toList(growable: false);
+    if (unique.isEmpty) return 0;
+    final db = await _database.database;
+    return db.transaction<int>((txn) async {
+      final marks = List.filled(unique.length, '?').join(', ');
+      final countRows = await txn.rawQuery(
+        'SELECT COUNT(*) AS c FROM transactions WHERE id IN ($marks)',
+        unique,
+      );
+      final count = Sqflite.firstIntValue(countRows) ?? 0;
+      if (count == 0) return 0;
+      await txn.rawUpdate(
+        'UPDATE transactions SET category_id = ?, updated_at = ? '
+        'WHERE id IN ($marks)',
+        [categoryId, DateTime.now().toUtc().toIso8601String(), ...unique],
+      );
+      await _activity.log(
+        action: 'transaction.bulk_category',
+        description:
+            'Set category ${categoryId == null ? '(none)' : '#$categoryId'} '
+            'on $count transactions',
+        executor: txn,
+      );
+      return count;
+    });
+  }
+
   Future<LedgerTransaction?> getById(int id) async {
     final db = await _database.database;
     final rows = await db.rawQuery('$_joinedSelect WHERE t.id = ? LIMIT 1', [

@@ -5,10 +5,33 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v10**
 - Analyzer: clean
-- Test suite: **84/84 passing**
+- Test suite: **88/88 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 9 - Phase 2G (bulk actions)
+
+**Implemented features**
+
+- Transactions list gains a selection mode (app-bar checklist icon or long-press): checkboxes,
+  select-all-visible, tap-to-toggle, and a bottom action bar.
+- Bulk actions: set/clear category, add a tag (duplicate-safe), export the selected entries to
+  Excel via the existing save/share sheet, and delete selected entries with a confirmation
+  showing count and total. Deletion runs in one database transaction, removes attachment files
+  after commit, cascades settlement allocations, and writes audit-log entries.
+- Category/tag bulk changes never affect money or balances.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `88/88 passed` (4 new bulk-action tests).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 8 - Phase 2F (global search)
 
@@ -297,9 +320,10 @@
 
 ## Pending features
 
-- **Phase 2:** bulk actions, attachment viewer improvements.
+- **Phase 2:** attachment viewer improvements.
   (Done in Phase 2 so far: categories/tags, custom payment modes, recurring transactions,
-  templates/quick repeat, local contact import, financial obligations, global search.)
+  templates/quick repeat, local contact import, financial obligations, global search,
+  bulk actions.)
 - **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
   custom-period entity statements.
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,

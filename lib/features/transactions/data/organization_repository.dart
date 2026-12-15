@@ -296,6 +296,39 @@ class OrganizationRepository {
     return map[transactionId] ?? const [];
   }
 
+  /// Adds tag links to many transactions without duplicating existing links.
+  /// Returns how many new links were created. Money is never affected.
+  Future<int> addTagsToMany(
+    Iterable<int> transactionIds,
+    Iterable<int> tagIds,
+  ) async {
+    final transactions = transactionIds.toSet().toList(growable: false);
+    final tags = tagIds.toSet().toList(growable: false);
+    if (transactions.isEmpty || tags.isEmpty) return 0;
+    final db = await _database.database;
+    return db.transaction<int>((txn) async {
+      var inserted = 0;
+      for (final transactionId in transactions) {
+        for (final tagId in tags) {
+          final rowId = await txn.insert('transaction_tags', {
+            'transaction_id': transactionId,
+            'tag_id': tagId,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          if (rowId > 0) inserted++;
+        }
+      }
+      if (inserted > 0) {
+        await _activity.log(
+          action: 'transaction.bulk_tag',
+          description:
+              'Added ${tags.length} tag(s) to ${transactions.length} transactions',
+          executor: txn,
+        );
+      }
+      return inserted;
+    });
+  }
+
   Future<void> deleteTransactionLinks(int transactionId) async {
     final db = await _database.database;
     await db.delete(
