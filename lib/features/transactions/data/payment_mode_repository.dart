@@ -131,3 +131,27 @@ class PaymentModeRepository {
     return clean;
   }
 }
+
+class PaymentModeOption {
+  const PaymentModeOption({required this.key, required this.label});
+  final String key;
+  final String label;
+}
+
+List<PaymentModeOption> buildPaymentModeOptions(
+  List<CustomPaymentMode> custom,
+) {
+  final options = <PaymentModeOption>[
+    for (final mode in PaymentMode.values)
+      PaymentModeOption(key: mode.name, label: mode.label),
+  ];
+  final seen = options.map((e) => e.key.toLowerCase()).toSet();
+  for (final mode in custom) {
+    final key = mode.displayName;
+    final lower = key.toLowerCase();
+    if (key.isEmpty || seen.contains(lower)) continue;
+    seen.add(lower);
+    options.add(PaymentModeOption(key: key, label: key));
+  }
+  return options;
+}

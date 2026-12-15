@@ -185,3 +185,55 @@ ReminderStatus reminderStatusFromDb(Object? value) {
     orElse: () => ReminderStatus.pending,
   );
 }
+
+enum RecurrenceFrequency { daily, weekly, monthly, yearly, custom }
+
+extension RecurrenceFrequencyX on RecurrenceFrequency {
+  String get label => switch (this) {
+    RecurrenceFrequency.daily => 'Daily',
+    RecurrenceFrequency.weekly => 'Weekly',
+    RecurrenceFrequency.monthly => 'Monthly',
+    RecurrenceFrequency.yearly => 'Yearly',
+    RecurrenceFrequency.custom => 'Custom days',
+  };
+}
+
+RecurrenceFrequency recurrenceFrequencyFromDb(Object? value) {
+  return RecurrenceFrequency.values.firstWhere(
+    (v) => v.name == value,
+    orElse: () => RecurrenceFrequency.monthly,
+  );
+}
+
+enum RecurrenceStatus { active, paused }
+
+extension RecurrenceStatusX on RecurrenceStatus {
+  String get label => switch (this) {
+    RecurrenceStatus.active => 'Active',
+    RecurrenceStatus.paused => 'Paused',
+  };
+}
+
+RecurrenceStatus recurrenceStatusFromDb(Object? value) {
+  return RecurrenceStatus.values.firstWhere(
+    (v) => v.name == value,
+    orElse: () => RecurrenceStatus.active,
+  );
+}
+
+enum RecurrenceOccurrenceStatus { pending, generated, skipped }
+
+extension RecurrenceOccurrenceStatusX on RecurrenceOccurrenceStatus {
+  String get label => switch (this) {
+    RecurrenceOccurrenceStatus.pending => 'Pending',
+    RecurrenceOccurrenceStatus.generated => 'Generated',
+    RecurrenceOccurrenceStatus.skipped => 'Skipped',
+  };
+}
+
+RecurrenceOccurrenceStatus recurrenceOccurrenceStatusFromDb(Object? value) {
+  return RecurrenceOccurrenceStatus.values.firstWhere(
+    (v) => v.name == value,
+    orElse: () => RecurrenceOccurrenceStatus.pending,
+  );
+}

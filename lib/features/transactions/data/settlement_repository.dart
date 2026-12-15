@@ -363,8 +363,9 @@ class SettlementRepository {
     required int receiveTransactionId,
     required int amountPaise,
   }) async {
-    if (amountPaise <= 0)
+    if (amountPaise <= 0) {
       throw SettlementException('Allocation amount must be greater than zero.');
+    }
     final db = await _database.database;
     return db.transaction<int>((txn) async {
       final send = await _txRow(txn, recoverableTransactionId);
@@ -482,8 +483,9 @@ class SettlementRepository {
         );
       }
       final entityId = (recv['entity_id'] as num?)?.toInt();
-      if (entityId == null)
+      if (entityId == null) {
         throw SettlementException('Receive transaction has no entity.');
+      }
       var remainingToAllocate =
           amountPaise ??
           await unallocatedReceive(receiveTransactionId, executor: txn);
@@ -491,8 +493,9 @@ class SettlementRepository {
         receiveTransactionId,
         executor: txn,
       );
-      if (remainingToAllocate > recvAvailable)
+      if (remainingToAllocate > recvAvailable) {
         remainingToAllocate = recvAvailable;
+      }
       if (remainingToAllocate <= 0) return <int>[];
 
       final sends = await txn.query(

@@ -21,6 +21,7 @@ import '../../../shared/widgets/export_sheet.dart';
 import '../../security/presentation/pin_setup_screen.dart';
 import '../../transactions/presentation/organization_screen.dart';
 import '../../transactions/presentation/payment_modes_screen.dart';
+import '../../transactions/presentation/recurring_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -131,6 +132,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => const PaymentModesScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.repeat_rounded),
+                    title: const Text('Recurring transactions'),
+                    subtitle: const Text(
+                      'Schedule repeating entries and review due items',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const RecurringScreen(),
                       ),
                     ),
                   ),

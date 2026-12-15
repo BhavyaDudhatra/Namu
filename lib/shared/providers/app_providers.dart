@@ -15,8 +15,10 @@ import '../../features/settings/data/settings_repository.dart';
 import '../../features/transactions/data/transaction_repository.dart';
 import '../../features/transactions/data/organization_repository.dart';
 import '../../features/transactions/data/payment_mode_repository.dart';
+import '../../features/transactions/data/recurring_repository.dart';
 import '../../features/transactions/data/settlement_repository.dart';
 import '../models/receivable_allocation.dart';
+import '../models/recurring_rule.dart';
 import '../models/settlement_summary.dart';
 import '../models/app_settings.dart';
 import '../models/enums.dart';
@@ -70,6 +72,14 @@ final organizationRepositoryProvider = Provider<OrganizationRepository>(
 final paymentModeRepositoryProvider = Provider<PaymentModeRepository>(
   (ref) => PaymentModeRepository(
     ref.watch(appDatabaseProvider),
+    ref.watch(activityLogRepositoryProvider),
+  ),
+);
+
+final recurringRepositoryProvider = Provider<RecurringRepository>(
+  (ref) => RecurringRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(transactionRepositoryProvider),
     ref.watch(activityLogRepositoryProvider),
   ),
 );
@@ -412,6 +422,11 @@ final allEntityLedgersProvider = FutureProvider<List<EntityLedger>>((
   return ref.watch(entityRepositoryProvider).getLedgers(includeArchived: true);
 });
 
+final activeEntitiesProvider = FutureProvider<List<EntityLedger>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(entityRepositoryProvider).getLedgers(includeArchived: false);
+});
+
 final entityLedgerProvider = FutureProvider.family<EntityLedger?, int>((
   ref,
   id,
@@ -459,12 +474,28 @@ final tagsProvider = FutureProvider<List<TransactionTag>>((ref) async {
   return ref.watch(organizationRepositoryProvider).tags();
 });
 
+final activeTagsProvider = FutureProvider<List<TransactionTag>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(organizationRepositoryProvider).tags();
+});
+
 final customPaymentModesProvider = FutureProvider<List<CustomPaymentMode>>((
   ref,
 ) async {
   ref.watch(dataRevisionProvider);
   return ref.watch(paymentModeRepositoryProvider).all();
 });
+
+final recurringRulesProvider = FutureProvider<List<RecurringRule>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(recurringRepositoryProvider).all();
+});
+
+final recurringOccurrencesProvider =
+    FutureProvider.family<List<RecurringOccurrence>, int>((ref, ruleId) async {
+      ref.watch(dataRevisionProvider);
+      return ref.watch(recurringRepositoryProvider).occurrencesForRule(ruleId);
+    });
 
 final transactionFilterProvider =
     NotifierProvider<TransactionFilterNotifier, TransactionFilter>(

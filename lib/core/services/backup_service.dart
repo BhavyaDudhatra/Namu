@@ -29,6 +29,8 @@ class RestoreResult {
     this.categories = 0,
     this.tags = 0,
     this.paymentModes = 0,
+    this.recurringRules = 0,
+    this.recurringOccurrences = 0,
     required this.preRestoreBackupPath,
   });
 
@@ -39,6 +41,8 @@ class RestoreResult {
   final int categories;
   final int tags;
   final int paymentModes;
+  final int recurringRules;
+  final int recurringOccurrences;
   final String? preRestoreBackupPath;
 }
 
@@ -88,6 +92,15 @@ class BackupService {
         orderBy: 'transaction_id ASC, tag_id ASC',
       ),
       'payment_modes': await db.query('payment_modes', orderBy: 'id ASC'),
+      'recurring_rules': await db.query('recurring_rules', orderBy: 'id ASC'),
+      'recurring_rule_tags': await db.query(
+        'recurring_rule_tags',
+        orderBy: 'rule_id ASC, tag_id ASC',
+      ),
+      'recurring_occurrences': await db.query(
+        'recurring_occurrences',
+        orderBy: 'id ASC',
+      ),
     };
 
     // Copy attachment files into the archive and make every stored path
@@ -129,6 +142,8 @@ class BackupService {
       'tags': tables['tags']!.length,
       'transactionTags': tables['transaction_tags']!.length,
       'paymentModes': tables['payment_modes']!.length,
+      'recurringRules': tables['recurring_rules']!.length,
+      'recurringOccurrences': tables['recurring_occurrences']!.length,
     };
 
     final manifest = <String, Object?>{
@@ -262,6 +277,9 @@ class BackupService {
       'tags',
       'transaction_tags',
       'payment_modes',
+      'recurring_rules',
+      'recurring_rule_tags',
+      'recurring_occurrences',
     ]) {
       tables[key] = _readRows(tablesValue[key]);
     }
@@ -312,6 +330,9 @@ class BackupService {
     }
 
     await db.transaction((txn) async {
+      await txn.delete('recurring_occurrences');
+      await txn.delete('recurring_rule_tags');
+      await txn.delete('recurring_rules');
       await txn.delete('receivable_allocations');
       await txn.delete('transaction_tags');
       await txn.delete('attachments');
@@ -349,6 +370,12 @@ class BackupService {
       for (final row in tables['attachments']!) {
         await _insertRestored(txn, 'attachments', row);
       }
+      for (final row in tables['recurring_rules']!) {
+        await _insertRestored(txn, 'recurring_rules', row);
+      }
+      for (final row in tables['recurring_rule_tags']!) {
+        await _insertRestored(txn, 'recurring_rule_tags', row);
+      }
       for (final row in tables['reminders']!) {
         await _insertRestored(txn, 'reminders', row);
       }
@@ -360,6 +387,9 @@ class BackupService {
       }
       for (final row in tables['receivable_allocations']!) {
         await _insertRestored(txn, 'receivable_allocations', row);
+      }
+      for (final row in tables['recurring_occurrences']!) {
+        await _insertRestored(txn, 'recurring_occurrences', row);
       }
 
       final profileCount = Sqflite.firstIntValue(
@@ -393,6 +423,8 @@ class BackupService {
       categories: tables['categories']!.length,
       tags: tables['tags']!.length,
       paymentModes: tables['payment_modes']!.length,
+      recurringRules: tables['recurring_rules']!.length,
+      recurringOccurrences: tables['recurring_occurrences']!.length,
       preRestoreBackupPath: safetyPath,
     );
   }

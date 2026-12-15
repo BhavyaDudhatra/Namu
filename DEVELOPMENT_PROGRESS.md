@@ -10,6 +10,39 @@
 
 ## Batches
 
+### Batch 4 - Phase 2C (recurring transactions)
+
+**Implemented features**
+
+- Local recurring transaction rules (repeat entries): daily/weekly/monthly/yearly/custom interval,
+  start date, optional end date, next due date, active/pause/resume, edit, delete, and occurrence
+  history.
+- Rule captures entity, transaction type (send/receive), amount (paise), payment mode key (built-in
+  or custom), category, tags, notes/location, and recoverable flag for sends.
+- Due handling is local-only and idempotent: missed due dates create pending occurrences (no
+  duplicates). Rules can auto-create transactions or require manual confirmation per occurrence.
+- App startup performs a best-effort local due check (no blocking, no cloud). Settings includes a
+  Recurring transactions screen for review/generate/skip/process-due actions.
+
+**Database migrations**
+
+- v7 -> v8 is additive: `recurring_rules`, `recurring_rule_tags`, `recurring_occurrences` tables +
+  indexes (`idx_recurring_rules_next`, `idx_recurring_rules_entity`, `idx_recurring_occurrences_rule`).
+- Existing data unchanged. Backup/restore includes recurring tables and restores them after
+  entities/transactions/tags; older backups missing these tables restore gracefully.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `57/57 passed` (adds recurring migration v6->v8, due-occurrence/idempotent
+  generation, auto-create no-duplicates, backup/restore coverage).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
 ### Batch 3 - Phase 2B (custom payment modes)
 
 **Implemented features**
@@ -110,9 +143,9 @@
 
 ## Pending features
 
-- **Phase 2:** recurring transactions, templates/quick repeat, contact picker, global search,
-  bulk actions, attachment viewer improvements. (Done in Phase 2 so far: categories/tags,
-  custom payment modes.)
+- **Phase 2:** templates/quick repeat, contact picker, global search, bulk actions, attachment
+  viewer improvements. (Done in Phase 2 so far: categories/tags, custom payment modes, recurring
+  transactions.)
 - **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
   custom-period entity statements.
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,

@@ -17,6 +17,21 @@ class AppGate extends ConsumerStatefulWidget {
 }
 
 class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
+  bool _recurringProcessed = false;
+
+  Future<void> _processRecurringOnce() async {
+    if (_recurringProcessed) return;
+    _recurringProcessed = true;
+    try {
+      final n = await ref.read(recurringRepositoryProvider).processDue();
+      if (n > 0) {
+        ref.read(dataRevisionProvider.notifier).bump();
+      }
+    } catch (_) {
+      // Local-only best effort; never block app startup.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +80,10 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
         if (value.pinEnabled && !locked) {
           return const LockScreen();
         }
+        // Process due recurring rules once after the app is unlocked/ready.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _processRecurringOnce();
+        });
         return const AppShell();
       },
     );

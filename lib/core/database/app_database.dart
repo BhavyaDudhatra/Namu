@@ -225,6 +225,57 @@ class AppDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE recurring_rules (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_id INTEGER NOT NULL,
+        transaction_type TEXT NOT NULL CHECK (transaction_type IN ('send','receive')),
+        amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+        payment_mode TEXT NOT NULL,
+        frequency TEXT NOT NULL,
+        interval_count INTEGER NOT NULL DEFAULT 1 CHECK (interval_count > 0),
+        start_date TEXT NOT NULL,
+        end_date TEXT,
+        next_due_date TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused')),
+        auto_create INTEGER NOT NULL DEFAULT 0 CHECK (auto_create IN (0,1)),
+        description TEXT,
+        location TEXT,
+        is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0,1)),
+        category_id INTEGER,
+        last_generated_date TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (entity_id) REFERENCES entities (id) ON UPDATE CASCADE ON DELETE RESTRICT,
+        FOREIGN KEY (category_id) REFERENCES categories (id) ON UPDATE CASCADE ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE recurring_rule_tags (
+        rule_id INTEGER NOT NULL,
+        tag_id INTEGER NOT NULL,
+        PRIMARY KEY (rule_id, tag_id),
+        FOREIGN KEY (rule_id) REFERENCES recurring_rules (id) ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (tag_id) REFERENCES tags (id) ON UPDATE CASCADE ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE recurring_occurrences (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        rule_id INTEGER NOT NULL,
+        scheduled_date TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('pending','generated','skipped')),
+        generated_transaction_id INTEGER,
+        created_at TEXT NOT NULL,
+        processed_at TEXT,
+        FOREIGN KEY (rule_id) REFERENCES recurring_rules (id) ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (generated_transaction_id) REFERENCES transactions (id) ON UPDATE CASCADE ON DELETE SET NULL,
+        UNIQUE(rule_id, scheduled_date)
+      )
+    ''');
+
     await db.execute('CREATE INDEX idx_entities_type ON entities (type)');
     await db.execute('CREATE INDEX idx_entities_name ON entities (name)');
     await db.execute(
@@ -272,6 +323,15 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_alloc_receive ON receivable_allocations (receive_transaction_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_recurring_rules_next ON recurring_rules (status, next_due_date)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_recurring_rules_entity ON recurring_rules (entity_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_recurring_occurrences_rule ON recurring_occurrences (rule_id, scheduled_date)',
     );
 
     await _seedDefaults(db);
@@ -413,6 +473,65 @@ class AppDatabase {
             'CREATE INDEX IF NOT EXISTS idx_payment_modes_name ON payment_modes (name)',
           );
           break;
+        case 7:
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS recurring_rules (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              entity_id INTEGER NOT NULL,
+              transaction_type TEXT NOT NULL CHECK (transaction_type IN ('send','receive')),
+              amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+              payment_mode TEXT NOT NULL,
+              frequency TEXT NOT NULL,
+              interval_count INTEGER NOT NULL DEFAULT 1 CHECK (interval_count > 0),
+              start_date TEXT NOT NULL,
+              end_date TEXT,
+              next_due_date TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused')),
+              auto_create INTEGER NOT NULL DEFAULT 0 CHECK (auto_create IN (0,1)),
+              description TEXT,
+              location TEXT,
+              is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0,1)),
+              category_id INTEGER,
+              last_generated_date TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              FOREIGN KEY (entity_id) REFERENCES entities (id) ON UPDATE CASCADE ON DELETE RESTRICT,
+              FOREIGN KEY (category_id) REFERENCES categories (id) ON UPDATE CASCADE ON DELETE SET NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS recurring_rule_tags (
+              rule_id INTEGER NOT NULL,
+              tag_id INTEGER NOT NULL,
+              PRIMARY KEY (rule_id, tag_id),
+              FOREIGN KEY (rule_id) REFERENCES recurring_rules (id) ON UPDATE CASCADE ON DELETE CASCADE,
+              FOREIGN KEY (tag_id) REFERENCES tags (id) ON UPDATE CASCADE ON DELETE CASCADE
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS recurring_occurrences (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              rule_id INTEGER NOT NULL,
+              scheduled_date TEXT NOT NULL,
+              status TEXT NOT NULL CHECK (status IN ('pending','generated','skipped')),
+              generated_transaction_id INTEGER,
+              created_at TEXT NOT NULL,
+              processed_at TEXT,
+              FOREIGN KEY (rule_id) REFERENCES recurring_rules (id) ON UPDATE CASCADE ON DELETE CASCADE,
+              FOREIGN KEY (generated_transaction_id) REFERENCES transactions (id) ON UPDATE CASCADE ON DELETE SET NULL,
+              UNIQUE(rule_id, scheduled_date)
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_recurring_rules_next ON recurring_rules (status, next_due_date)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_recurring_rules_entity ON recurring_rules (entity_id)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_recurring_occurrences_rule ON recurring_occurrences (rule_id, scheduled_date)',
+          );
+          break;
         default:
           break;
       }
@@ -432,6 +551,9 @@ class AppDatabase {
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('recurring_occurrences');
+      await txn.delete('recurring_rule_tags');
+      await txn.delete('recurring_rules');
       await txn.delete('receivable_allocations');
       await txn.delete('transaction_tags');
       await txn.delete('attachments');
