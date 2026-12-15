@@ -30,8 +30,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `ccdb305` (`feat: add saved report filters and CSV import/export`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 10 - Phase 2H (attachment viewer improvements)
 
