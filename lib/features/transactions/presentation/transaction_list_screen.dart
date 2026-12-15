@@ -389,10 +389,10 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
       context,
       title: 'Delete ${selected.length} entries?',
       message:
-          'This permanently deletes ${selected.length} '
+          'This moves ${selected.length} '
           'entr${selected.length == 1 ? 'y' : 'ies'} totaling '
-          '${Money.format(total)}. Balances and any linked repayment '
-          'allocations will be recalculated. This cannot be undone.',
+          '${Money.format(total)} to trash. Balances are recalculated; '
+          'restore anytime from Settings > Trash.',
       confirmLabel: 'Delete',
       destructive: true,
       icon: Icons.delete_outline_rounded,

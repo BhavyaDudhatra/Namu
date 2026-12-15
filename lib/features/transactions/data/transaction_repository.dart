@@ -135,6 +135,15 @@ class TransactionRepository {
       paymentModeKey ?? paymentMode?.name ?? PaymentMode.other.name,
     );
     await db.transaction((txn) async {
+      final existing = await txn.query(
+        'transactions',
+        columns: ['deleted_at'],
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      if (existing.isNotEmpty && existing.first['deleted_at'] != null) {
+        throw ArgumentError('Transaction is in trash. Restore it first.');
+      }
       await txn.update(
         'transactions',
         {
@@ -189,58 +198,174 @@ class TransactionRepository {
     });
   }
 
-  /// Deletes a transaction and returns its attachments so the caller can
-  /// delete the physical files after the database commit succeeds.
+  /// Moves a transaction to trash (soft delete). The row, its allocations
+  /// and attachment files are preserved so it can be restored; live queries
+  /// exclude it immediately. Returns an empty list for backward compatibility
+  /// with callers that used to delete returned attachment files — files are
+  /// only removed by [purge] / [purgeAllDeleted].
   Future<List<TransactionAttachment>> delete(int id) async {
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'transactions',
+        columns: ['entity_id'],
+        where: 'id = ? AND deleted_at IS NULL',
+        whereArgs: [id],
+      );
+      if (rows.isEmpty) return;
+      await txn.update(
+        'transactions',
+        {'deleted_at': now, 'updated_at': now},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await _activity.log(
+        action: 'transaction.deleted',
+        entityId: (rows.first['entity_id'] as num?)?.toInt(),
+        transactionId: id,
+        description: 'Moved transaction #$id to trash',
+        executor: txn,
+      );
+    });
+    return const [];
+  }
+
+  /// Moves many transactions to trash in one database transaction.
+  Future<List<TransactionAttachment>> deleteMany(Iterable<int> ids) async {
+    final unique = ids.toSet().toList(growable: false);
+    if (unique.isEmpty) return const [];
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.transaction((txn) async {
+      for (final id in unique) {
+        final rows = await txn.query(
+          'transactions',
+          columns: ['entity_id'],
+          where: 'id = ? AND deleted_at IS NULL',
+          whereArgs: [id],
+        );
+        if (rows.isEmpty) continue;
+        await txn.update(
+          'transactions',
+          {'deleted_at': now, 'updated_at': now},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+        await _activity.log(
+          action: 'transaction.deleted',
+          entityId: (rows.first['entity_id'] as num?)?.toInt(),
+          transactionId: id,
+          description: 'Moved transaction #$id to trash (bulk)',
+          executor: txn,
+        );
+      }
+    });
+    return const [];
+  }
+
+  /// Trashed transactions, most recently deleted first.
+  Future<List<LedgerTransaction>> listDeleted() async {
+    final db = await _database.database;
+    final rows = await db.rawQuery(
+      '$_joinedSelect WHERE t.deleted_at IS NOT NULL '
+      'ORDER BY t.deleted_at DESC, t.id DESC',
+    );
+    final tagMap = await _organization.tagsForTransactions(
+      rows.map((row) => (row['id'] as num).toInt()),
+    );
+    final result = <LedgerTransaction>[];
+    for (final row in rows) {
+      final id = (row['id'] as num).toInt();
+      final attachments = await _attachmentsWith(db, id);
+      result.add(
+        LedgerTransaction.fromJoinedMap(
+          row,
+          attachments: attachments,
+          tags: tagMap[id] ?? const [],
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// Restores a trashed transaction and reconciles any settlement
+  /// allocations that stopped being valid while it was in trash.
+  Future<void> restore(int id) async {
+    final db = await _database.database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'transactions',
+        columns: ['entity_id'],
+        where: 'id = ? AND deleted_at IS NOT NULL',
+        whereArgs: [id],
+      );
+      if (rows.isEmpty) return;
+      await txn.update(
+        'transactions',
+        {'deleted_at': null, 'updated_at': now},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      await SettlementRepository.reconcile(txn, id);
+      await _activity.log(
+        action: 'transaction.restored',
+        entityId: (rows.first['entity_id'] as num?)?.toInt(),
+        transactionId: id,
+        description: 'Restored transaction #$id from trash',
+        executor: txn,
+      );
+    });
+  }
+
+  /// Permanently deletes one trashed transaction (and, by cascade, its
+  /// allocations and attachment rows). Returns attachment records whose
+  /// physical files the caller should remove after commit.
+  Future<List<TransactionAttachment>> purge(int id) async {
     final db = await _database.database;
     return db.transaction<List<TransactionAttachment>>((txn) async {
       final attachments = await _attachmentsWith(txn, id);
       final rows = await txn.query(
         'transactions',
-        columns: ['entity_id'],
+        columns: ['entity_id', 'deleted_at'],
         where: 'id = ?',
         whereArgs: [id],
       );
-      final entityId = rows.isEmpty
-          ? null
-          : (rows.first['entity_id'] as num?)?.toInt();
+      if (rows.isEmpty) return const <TransactionAttachment>[];
       await txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
       await _activity.log(
-        action: 'transaction.deleted',
-        entityId: entityId,
+        action: 'transaction.purged',
+        entityId: (rows.first['entity_id'] as num?)?.toInt(),
         transactionId: id,
-        description: 'Deleted transaction #$id',
+        description: 'Permanently deleted transaction #$id from trash',
         executor: txn,
       );
       return attachments;
     });
   }
 
-  /// Deletes many transactions in one database transaction and returns their
-  /// attachments so the caller can remove physical files after commit.
-  /// Settlement allocations referencing deleted rows cascade away.
-  Future<List<TransactionAttachment>> deleteMany(Iterable<int> ids) async {
-    final unique = ids.toSet().toList(growable: false);
-    if (unique.isEmpty) return const [];
+  /// Permanently deletes every trashed transaction. Returns all attachment
+  /// records whose files the caller should remove after commit.
+  Future<List<TransactionAttachment>> purgeAllDeleted() async {
+    final deleted = await listDeleted();
+    if (deleted.isEmpty) return const [];
     final db = await _database.database;
     return db.transaction<List<TransactionAttachment>>((txn) async {
       final all = <TransactionAttachment>[];
-      for (final id in unique) {
-        final attachments = await _attachmentsWith(txn, id);
-        final rows = await txn.query(
+      for (final transaction in deleted) {
+        all.addAll(await _attachmentsWith(txn, transaction.id));
+        await txn.delete(
           'transactions',
-          columns: ['entity_id'],
           where: 'id = ?',
-          whereArgs: [id],
+          whereArgs: [transaction.id],
         );
-        if (rows.isEmpty) continue;
-        all.addAll(attachments);
-        await txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
         await _activity.log(
-          action: 'transaction.deleted',
-          entityId: (rows.first['entity_id'] as num?)?.toInt(),
-          transactionId: id,
-          description: 'Deleted transaction #$id (bulk)',
+          action: 'transaction.purged',
+          entityId: transaction.entityId,
+          transactionId: transaction.id,
+          description:
+              'Permanently deleted transaction #${transaction.id} from trash',
           executor: txn,
         );
       }
@@ -257,14 +382,15 @@ class TransactionRepository {
     return db.transaction<int>((txn) async {
       final marks = List.filled(unique.length, '?').join(', ');
       final countRows = await txn.rawQuery(
-        'SELECT COUNT(*) AS c FROM transactions WHERE id IN ($marks)',
+        'SELECT COUNT(*) AS c FROM transactions '
+        'WHERE id IN ($marks) AND deleted_at IS NULL',
         unique,
       );
       final count = Sqflite.firstIntValue(countRows) ?? 0;
       if (count == 0) return 0;
       await txn.rawUpdate(
         'UPDATE transactions SET category_id = ?, updated_at = ? '
-        'WHERE id IN ($marks)',
+        'WHERE id IN ($marks) AND deleted_at IS NULL',
         [categoryId, DateTime.now().toUtc().toIso8601String(), ...unique],
       );
       await _activity.log(
@@ -280,9 +406,10 @@ class TransactionRepository {
 
   Future<LedgerTransaction?> getById(int id) async {
     final db = await _database.database;
-    final rows = await db.rawQuery('$_joinedSelect WHERE t.id = ? LIMIT 1', [
-      id,
-    ]);
+    final rows = await db.rawQuery(
+      '$_joinedSelect WHERE t.id = ? AND t.deleted_at IS NULL LIMIT 1',
+      [id],
+    );
     if (rows.isEmpty) return null;
     final attachments = await getAttachments(id);
     final tagMap = await _organization.tagsForTransactions([id]);
@@ -317,7 +444,8 @@ class TransactionRepository {
     int? offset,
   }) async {
     final db = await _database.database;
-    final where = <String>[];
+    // Live queries never include trashed transactions.
+    final where = <String>['t.deleted_at IS NULL'];
     final args = <Object?>[];
 
     if (filter.entityId != null) {
@@ -466,7 +594,9 @@ class TransactionRepository {
 
   Future<int> count() async {
     final db = await _database.database;
-    final rows = await db.rawQuery('SELECT COUNT(*) AS c FROM transactions');
+    final rows = await db.rawQuery(
+      'SELECT COUNT(*) AS c FROM transactions WHERE deleted_at IS NULL',
+    );
     return Sqflite.firstIntValue(rows) ?? 0;
   }
 

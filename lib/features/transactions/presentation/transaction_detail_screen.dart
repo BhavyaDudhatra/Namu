@@ -832,10 +832,10 @@ class _TransactionDetailScreenState
       context,
       title: 'Delete transaction?',
       message:
-          'This will permanently remove the ${transaction.type.label.toLowerCase()} '
+          'This moves the ${transaction.type.label.toLowerCase()} '
           'entry of ${Money.format(transaction.amountPaise)} for '
-          '"${transaction.entityName}". The entity balance will be '
-          'recalculated. This cannot be undone.',
+          '"${transaction.entityName}" to trash. The entity balance will be '
+          'recalculated. Restore it anytime from Settings > Trash.',
       confirmLabel: 'Delete',
       destructive: true,
       icon: Icons.delete_outline_rounded,

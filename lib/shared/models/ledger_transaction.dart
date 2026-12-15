@@ -31,6 +31,7 @@ class LedgerTransaction {
     this.tags = const [],
     required this.createdAt,
     required this.updatedAt,
+    this.deletedAt,
     this.attachments = const [],
   });
 
@@ -75,7 +76,12 @@ class LedgerTransaction {
   final List<TransactionTag> tags;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// Non-null when this transaction is in trash (soft-deleted).
+  final DateTime? deletedAt;
   final List<TransactionAttachment> attachments;
+
+  bool get isDeleted => deletedAt != null;
 
   bool get isSend => type == TransactionType.send;
 
@@ -169,6 +175,7 @@ class LedgerTransaction {
       tags: tags,
       createdAt: createdAt,
       updatedAt: updatedAt,
+      deletedAt: deletedAt,
       attachments: attachments ?? this.attachments,
     );
   }
@@ -207,6 +214,8 @@ class LedgerTransaction {
       updatedAt:
           DateTime.tryParse(map['updated_at'] as String? ?? '')?.toLocal() ??
           DateTime.now(),
+      deletedAt: DateTime.tryParse(map['deleted_at'] as String? ?? '')
+          ?.toLocal(),
       attachments: attachments,
     );
   }

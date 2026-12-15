@@ -26,6 +26,7 @@ import '../../transactions/presentation/organization_screen.dart';
 import '../../transactions/presentation/payment_modes_screen.dart';
 import '../../transactions/presentation/recurring_screen.dart';
 import '../../transactions/presentation/templates_screen.dart';
+import '../../transactions/presentation/trash_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -189,6 +190,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onImportExcel: _importExcel,
                   onExportCsv: _exportCsv,
                   onImportCsv: _importCsv,
+                  onOpenTrash: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const TrashScreen()),
+                  ),
                   onClearData: _clearData,
                 ),
                 const SectionTitle(title: 'About'),
@@ -957,6 +961,7 @@ class _DataCard extends StatelessWidget {
     required this.onImportExcel,
     required this.onExportCsv,
     required this.onImportCsv,
+    required this.onOpenTrash,
     required this.onClearData,
   });
 
@@ -968,6 +973,7 @@ class _DataCard extends StatelessWidget {
   final Future<void> Function() onImportExcel;
   final Future<void> Function() onExportCsv;
   final Future<void> Function() onImportCsv;
+  final VoidCallback onOpenTrash;
   final Future<void> Function() onClearData;
 
   @override
@@ -1044,6 +1050,18 @@ class _DataCard extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             enabled: !busy,
             onTap: busy ? null : onImportCsv,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.delete_outline_rounded),
+            title: const Text('Trash'),
+            subtitle: const Text(
+              'Restore deleted entries or delete them forever',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            enabled: !busy,
+            onTap: busy ? null : onOpenTrash,
           ),
           Divider(height: 1, color: AppColors.lineColor(context)),
           ListTile(

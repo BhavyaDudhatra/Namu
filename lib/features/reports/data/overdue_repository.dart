@@ -58,8 +58,16 @@ class OverdueRepository {
   }) async {
     final db = await _database.database;
     final where = direction == ObligationDirection.receivable
-        ? <String>["t.transaction_type = 'send'", 't.is_recoverable = 1']
-        : <String>["t.transaction_type = 'receive'", 't.is_repayable = 1'];
+        ? <String>[
+            "t.transaction_type = 'send'",
+            't.is_recoverable = 1',
+            't.deleted_at IS NULL',
+          ]
+        : <String>[
+            "t.transaction_type = 'receive'",
+            't.is_repayable = 1',
+            't.deleted_at IS NULL',
+          ];
     final args = <Object?>[];
     if (entityId != null) {
       where.add('t.entity_id = ?');

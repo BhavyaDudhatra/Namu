@@ -117,60 +117,58 @@ void main() {
       );
     });
 
-    test(
-      'deleteMany removes rows, returns attachments, cascades allocations',
-      () async {
-        final eid = await addEntity();
-        final loan = await transactions.create(
-          entityId: eid,
-          type: TransactionType.send,
-          amountPaise: 500000,
-          paymentMode: PaymentMode.upi,
-          date: now,
-          time: '10:00',
-          attachments: [
-            TransactionAttachment(
-              transactionId: 0,
-              filePath: '${tempDir.path}/receipt.jpg',
-              fileType: 'image',
-              fileName: 'receipt.jpg',
-              createdAt: now,
-            ),
-          ],
-        );
-        final repayment = await transactions.create(
-          entityId: eid,
-          type: TransactionType.receive,
-          amountPaise: 500000,
-          paymentMode: PaymentMode.cash,
-          date: now,
-          time: '11:00',
-        );
-        final keep = await addTx(eid, 100000, 'Keep');
-        await settlement.allocate(
-          recoverableTransactionId: loan,
-          receiveTransactionId: repayment,
-          amountPaise: 500000,
-        );
+    test('deleteMany moves rows to trash and preserves allocations', () async {
+      final eid = await addEntity();
+      final loan = await transactions.create(
+        entityId: eid,
+        type: TransactionType.send,
+        amountPaise: 500000,
+        paymentMode: PaymentMode.upi,
+        date: now,
+        time: '10:00',
+        attachments: [
+          TransactionAttachment(
+            transactionId: 0,
+            filePath: '${tempDir.path}/receipt.jpg',
+            fileType: 'image',
+            fileName: 'receipt.jpg',
+            createdAt: now,
+          ),
+        ],
+      );
+      final repayment = await transactions.create(
+        entityId: eid,
+        type: TransactionType.receive,
+        amountPaise: 500000,
+        paymentMode: PaymentMode.cash,
+        date: now,
+        time: '11:00',
+      );
+      final keep = await addTx(eid, 100000, 'Keep');
+      await settlement.allocate(
+        recoverableTransactionId: loan,
+        receiveTransactionId: repayment,
+        amountPaise: 500000,
+      );
 
-        final removed = await transactions.deleteMany([
-          loan,
-          repayment,
-          999999,
-        ]);
-        expect(removed, hasLength(1));
-        expect(removed.single.fileName, 'receipt.jpg');
-        expect(await transactions.getById(loan), isNull);
-        expect(await transactions.getById(repayment), isNull);
-        expect(await transactions.getById(keep), isNotNull);
-        expect(await settlement.allocationsForRecoverable(loan), isEmpty);
-        expect(await transactions.count(), 1);
+      final removed = await transactions.deleteMany([loan, repayment, 999999]);
+      // Soft delete: no files are removed yet; rows wait in trash and the
+      // allocation is preserved (inactive) until a purge.
+      expect(removed, isEmpty);
+      expect(await transactions.getById(loan), isNull);
+      expect(await transactions.getById(repayment), isNull);
+      expect(await transactions.getById(keep), isNotNull);
+      expect(await settlement.allocationsForRecoverable(loan), hasLength(1));
+      expect(
+        (await transactions.listDeleted()).map((t) => t.id),
+        containsAll([loan, repayment]),
+      );
+      expect(await transactions.count(), 1);
 
-        // Empty selection is a no-op.
-        expect(await transactions.deleteMany(const []), isEmpty);
-        expect(await transactions.setCategoryMany(const [], null), 0);
-      },
-    );
+      // Empty selection is a no-op.
+      expect(await transactions.deleteMany(const []), isEmpty);
+      expect(await transactions.setCategoryMany(const [], null), 0);
+    });
 
     test('selected export workbook contains only the selected rows', () async {
       final eid = await addEntity();

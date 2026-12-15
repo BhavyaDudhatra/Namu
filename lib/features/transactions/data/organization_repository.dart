@@ -307,8 +307,15 @@ class OrganizationRepository {
     if (transactions.isEmpty || tags.isEmpty) return 0;
     final db = await _database.database;
     return db.transaction<int>((txn) async {
+      final marks = List.filled(transactions.length, '?').join(', ');
+      final liveRows = await txn.rawQuery(
+        'SELECT id FROM transactions '
+        'WHERE id IN ($marks) AND deleted_at IS NULL',
+        transactions,
+      );
+      final liveIds = liveRows.map((row) => (row['id'] as num).toInt()).toSet();
       var inserted = 0;
-      for (final transactionId in transactions) {
+      for (final transactionId in transactions.where(liveIds.contains)) {
         for (final tagId in tags) {
           final rowId = await txn.insert('transaction_tags', {
             'transaction_id': transactionId,

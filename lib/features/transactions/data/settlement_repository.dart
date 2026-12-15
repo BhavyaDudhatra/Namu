@@ -81,7 +81,9 @@ class SettlementRepository {
   }) async {
     final db = executor ?? await _database.database;
     final rows = await db.rawQuery(
-      'SELECT COALESCE(SUM(allocated_amount_paise),0) AS total FROM receivable_allocations WHERE recoverable_transaction_id = ?',
+      'SELECT COALESCE(SUM(a.allocated_amount_paise),0) AS total FROM receivable_allocations a '
+      'WHERE a.recoverable_transaction_id = ? '
+      'AND EXISTS (SELECT 1 FROM transactions r WHERE r.id = a.receive_transaction_id AND r.deleted_at IS NULL)',
       [recoverableSendId],
     );
     return (rows.first['total'] as num?)?.toInt() ?? 0;
@@ -93,7 +95,9 @@ class SettlementRepository {
   }) async {
     final db = executor ?? await _database.database;
     final rows = await db.rawQuery(
-      'SELECT COALESCE(SUM(allocated_amount_paise),0) AS total FROM receivable_allocations WHERE receive_transaction_id = ?',
+      'SELECT COALESCE(SUM(a.allocated_amount_paise),0) AS total FROM receivable_allocations a '
+      'WHERE a.receive_transaction_id = ? '
+      'AND EXISTS (SELECT 1 FROM transactions s WHERE s.id = a.recoverable_transaction_id AND s.deleted_at IS NULL)',
       [receiveTransactionId],
     );
     return (rows.first['total'] as num?)?.toInt() ?? 0;
@@ -173,7 +177,9 @@ class SettlementRepository {
   }) async {
     final db = executor ?? await _database.database;
     final rows = await db.rawQuery(
-      'SELECT COALESCE(SUM(allocated_amount_paise),0) AS total FROM payable_allocations WHERE payable_transaction_id = ?',
+      'SELECT COALESCE(SUM(a.allocated_amount_paise),0) AS total FROM payable_allocations a '
+      'WHERE a.payable_transaction_id = ? '
+      'AND EXISTS (SELECT 1 FROM transactions s WHERE s.id = a.repayment_transaction_id AND s.deleted_at IS NULL)',
       [payableTransactionId],
     );
     return (rows.first['total'] as num?)?.toInt() ?? 0;
@@ -185,7 +191,9 @@ class SettlementRepository {
   }) async {
     final db = executor ?? await _database.database;
     final rows = await db.rawQuery(
-      'SELECT COALESCE(SUM(allocated_amount_paise),0) AS total FROM payable_allocations WHERE repayment_transaction_id = ?',
+      'SELECT COALESCE(SUM(a.allocated_amount_paise),0) AS total FROM payable_allocations a '
+      'WHERE a.repayment_transaction_id = ? '
+      'AND EXISTS (SELECT 1 FROM transactions p WHERE p.id = a.payable_transaction_id AND p.deleted_at IS NULL)',
       [repaymentTransactionId],
     );
     return (rows.first['total'] as num?)?.toInt() ?? 0;
@@ -553,10 +561,14 @@ class SettlementRepository {
         (t.amount_paise - COALESCE(a.allocated, 0)) AS remaining_paise
       FROM transactions t
       LEFT JOIN (
-        SELECT recoverable_transaction_id, SUM(allocated_amount_paise) AS allocated
-        FROM receivable_allocations GROUP BY recoverable_transaction_id
+        SELECT a.recoverable_transaction_id, SUM(a.allocated_amount_paise) AS allocated
+        FROM receivable_allocations a
+        WHERE EXISTS (SELECT 1 FROM transactions r
+          WHERE r.id = a.receive_transaction_id AND r.deleted_at IS NULL)
+        GROUP BY a.recoverable_transaction_id
       ) a ON a.recoverable_transaction_id = t.id
       WHERE t.entity_id = ? AND t.transaction_type = 'send' AND t.is_recoverable = 1
+        AND t.deleted_at IS NULL
         AND (t.amount_paise - COALESCE(a.allocated, 0)) > 0
       ORDER BY t.transaction_date ASC, t.transaction_time ASC, t.id ASC
     ''',
@@ -576,10 +588,14 @@ class SettlementRepository {
         (t.amount_paise - COALESCE(a.allocated, 0)) AS remaining_paise
       FROM transactions t
       LEFT JOIN (
-        SELECT payable_transaction_id, SUM(allocated_amount_paise) AS allocated
-        FROM payable_allocations GROUP BY payable_transaction_id
+        SELECT a.payable_transaction_id, SUM(a.allocated_amount_paise) AS allocated
+        FROM payable_allocations a
+        WHERE EXISTS (SELECT 1 FROM transactions s
+          WHERE s.id = a.repayment_transaction_id AND s.deleted_at IS NULL)
+        GROUP BY a.payable_transaction_id
       ) a ON a.payable_transaction_id = t.id
       WHERE t.entity_id = ? AND t.transaction_type = 'receive' AND t.is_repayable = 1
+        AND t.deleted_at IS NULL
         AND (t.amount_paise - COALESCE(a.allocated, 0)) > 0
       ORDER BY t.transaction_date ASC, t.transaction_time ASC, t.id ASC
     ''',
@@ -595,7 +611,11 @@ class SettlementRepository {
       limit: 1,
     );
     if (rows.isEmpty) throw SettlementException('Transaction not found.');
-    return rows.first;
+    final row = rows.first;
+    if (row['deleted_at'] != null) {
+      throw SettlementException('Transaction is in trash.');
+    }
+    return row;
   }
 
   /// Returns remaining due for a recoverable send (original - allocated).

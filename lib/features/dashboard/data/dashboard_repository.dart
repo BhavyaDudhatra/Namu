@@ -35,6 +35,7 @@ class DashboardRepository {
           THEN amount_paise ELSE 0 END), 0) AS received_paise,
         COUNT(*) AS transaction_count
       FROM transactions
+      WHERE deleted_at IS NULL
     ''');
     final totals = totalsRows.first;
     final totalSent = (totals['sent_paise'] as num?)?.toInt() ?? 0;
@@ -113,7 +114,7 @@ class DashboardRepository {
              transaction_type,
              SUM(amount_paise) AS total
       FROM transactions
-      WHERE transaction_date >= ?
+      WHERE transaction_date >= ? AND deleted_at IS NULL
       GROUP BY ym, transaction_type
     ''',
       [AppDate.isoDate(start)],
@@ -154,7 +155,7 @@ class DashboardRepository {
              COUNT(*) AS c,
              SUM(amount_paise) AS total
       FROM transactions
-      WHERE transaction_date >= ?
+      WHERE transaction_date >= ? AND deleted_at IS NULL
       GROUP BY d
     ''',
       [AppDate.isoDate(days.first)],
@@ -182,6 +183,7 @@ class DashboardRepository {
     final rows = await db.rawQuery('''
       SELECT payment_mode, COUNT(*) AS c, SUM(amount_paise) AS total
       FROM transactions
+      WHERE deleted_at IS NULL
       GROUP BY payment_mode
     ''');
     final result = rows.map((row) {

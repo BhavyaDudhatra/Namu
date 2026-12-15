@@ -217,18 +217,24 @@ class EntityRepository {
           SELECT SUM(a.allocated_amount_paise)
           FROM receivable_allocations a
           JOIN transactions rt ON rt.id = a.recoverable_transaction_id
+            AND rt.deleted_at IS NULL
+          JOIN transactions rtx ON rtx.id = a.receive_transaction_id
+            AND rtx.deleted_at IS NULL
           WHERE rt.entity_id = e.id
         ), 0) AS allocated_repaid_paise,
         COALESCE((
           SELECT SUM(a.allocated_amount_paise)
           FROM payable_allocations a
           JOIN transactions pt ON pt.id = a.payable_transaction_id
+            AND pt.deleted_at IS NULL
+          JOIN transactions stx ON stx.id = a.repayment_transaction_id
+            AND stx.deleted_at IS NULL
           WHERE pt.entity_id = e.id
         ), 0) AS allocated_payable_repaid_paise,
         COUNT(t.id) AS transaction_count,
         MAX(t.transaction_date) AS last_transaction_date
       FROM entities e
-      LEFT JOIN transactions t ON t.entity_id = e.id
+      LEFT JOIN transactions t ON t.entity_id = e.id AND t.deleted_at IS NULL
       $whereSql
       GROUP BY e.id
       ORDER BY e.name COLLATE NOCASE ASC, e.id ASC

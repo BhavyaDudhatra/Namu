@@ -581,6 +581,13 @@ final transactionProvider = FutureProvider.family<LedgerTransaction?, int>((
   return ref.watch(transactionRepositoryProvider).getById(id);
 });
 
+final deletedTransactionsProvider = FutureProvider<List<LedgerTransaction>>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(transactionRepositoryProvider).listDeleted();
+});
+
 final settlementSummaryProvider = FutureProvider.family<SettlementSummary, int>(
   (ref, recoverableSendId) async {
     ref.watch(dataRevisionProvider);

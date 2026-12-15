@@ -3,12 +3,35 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v10**
+- Database schema: **v11**
 - Analyzer: clean
-- Test suite: **100/100 passing**
+- Test suite: **105/105 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 13 - Phase 4A (trash / undo)
+
+**Implemented features**
+
+- Deleting transactions (single or bulk) now moves them to trash via an additive
+  `transactions.deleted_at` column (schema v11). Trashed entries are excluded from lists,
+  counts, entity ledgers, dashboard, overdue, reports and settlements — their allocations stay
+  stored but inactive — while attachment files are preserved.
+- Settings > Trash lists deleted entries with restore and delete-forever actions, plus
+  empty-trash. Restore reconciles settlement allocations; purge removes the row (cascading
+  allocations) and returns attachment files for deletion. Backup/restore preserves trash state.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `105/105 passed` (5 new trash tests + updated bulk semantics).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 12 - Phase 3B (cashflow insights + custom-period entity statements)
 
@@ -400,8 +423,8 @@
   bulk actions, attachment viewer).
 - **Phase 3:** complete (saved report filters, CSV import/export, cashflow insights,
   custom-period entity statements).
-- **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,
-  encrypted backup.
+- **Phase 4:** duplicate warnings, audit log viewer, scheduled local backup, encrypted backup.
+  (Done so far: trash/undo.)
 - **Phase 5:** multiple books, English/Hindi/Gujarati localization, Android shortcuts/widgets,
   accessibility improvements.
 

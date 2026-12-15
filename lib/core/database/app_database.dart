@@ -144,6 +144,9 @@ class AppDatabase {
         expected_return_date TEXT,
         -- Optional organization. Deleting a category clears this reference.
         category_id INTEGER,
+        -- Trash: NULL = live. Non-null timestamps move the row to trash
+        -- without deleting its allocations or attachment files.
+        deleted_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities (id)
@@ -354,6 +357,9 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_transactions_repayable ON transactions (is_repayable)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_transactions_deleted ON transactions (deleted_at)',
     );
     await db.execute(
       'CREATE INDEX idx_transactions_category ON transactions (category_id)',
@@ -700,6 +706,21 @@ class AppDatabase {
             await db.execute(
               'CREATE INDEX IF NOT EXISTS idx_payable_alloc_repayment '
               'ON payable_allocations (repayment_transaction_id)',
+            );
+          }
+          break;
+        case 10:
+          // Trash is additive: every existing row stays live (deleted_at NULL).
+          if (await _tableExists(db, 'transactions') &&
+              !await _columnExists(db, 'transactions', 'deleted_at')) {
+            await db.execute(
+              'ALTER TABLE transactions ADD COLUMN deleted_at TEXT',
+            );
+          }
+          if (await _tableExists(db, 'transactions')) {
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_transactions_deleted '
+              'ON transactions (deleted_at)',
             );
           }
           break;
