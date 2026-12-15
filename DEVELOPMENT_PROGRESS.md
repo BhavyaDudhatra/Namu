@@ -3,12 +3,50 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v7**
+- Database schema: **v9**
 - Analyzer: clean
-- Test suite: **53/53 passing**
+- Test suite: **62/62 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 5 - Phase 2D (transaction templates and Quick Repeat)
+
+**Implemented features**
+
+- Manual template creation from Settings > Transaction templates (also reachable from the
+  Transactions app bar). Templates capture name, entity, type, amount (paise), payment mode key,
+  default time, recoverability, due/expected dates, category, tags, notes and location.
+- Create a template from an existing transaction via the transaction detail menu. No attachment,
+  settlement allocation or old transaction id is copied.
+- Template list with case-insensitive search across name, entity, category, tag, note, location and
+  payment mode. Template detail acts as a preview of all saved inputs.
+- Edit, rename, duplicate, delete and use-template actions. Using a template opens the transaction
+  form prefilled with a fresh editable draft; nothing is recorded until the user saves.
+- Quick Repeat on transaction detail opens a new independent transaction with today's date and
+  editable amount, entity, type, payment mode, category, tags, notes, location and dates. It never
+  reuses a transaction id, file attachment or repayment allocation, and requires an explicit save.
+
+**Database migrations**
+
+- v8 -> v9 is additive: `transaction_templates` and `template_tags` tables plus indexes
+  (`idx_transaction_templates_name`, `idx_transaction_templates_entity`, `idx_template_tags_tag`).
+- No balance column, transaction row or recurring row is changed. No calculated balance is stored.
+- Backup/restore exports template tables and counts; older backups without the new keys restore
+  cleanly. Restore skips orphan template rows/links and clears invalid category references.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `62/62 passed` (adds v8->v9 migration, template CRUD/search/rename/duplicate,
+  create-from-transaction, Quick Repeat independence, backup/older-backup and relationship
+  validation coverage).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 4 - Phase 2C (recurring transactions)
 
@@ -69,8 +107,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `73006d8` (`feat: add custom payment modes`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 2 — Phase 2A start (categories, tags, organization filters)
 
@@ -143,9 +181,9 @@
 
 ## Pending features
 
-- **Phase 2:** templates/quick repeat, contact picker, global search, bulk actions, attachment
-  viewer improvements. (Done in Phase 2 so far: categories/tags, custom payment modes, recurring
-  transactions.)
+- **Phase 2:** contact picker, global search, bulk actions, attachment viewer improvements.
+  (Done in Phase 2 so far: categories/tags, custom payment modes, recurring transactions,
+  templates/quick repeat.)
 - **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
   custom-period entity statements.
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,

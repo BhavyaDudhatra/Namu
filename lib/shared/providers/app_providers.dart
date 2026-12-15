@@ -17,6 +17,7 @@ import '../../features/transactions/data/organization_repository.dart';
 import '../../features/transactions/data/payment_mode_repository.dart';
 import '../../features/transactions/data/recurring_repository.dart';
 import '../../features/transactions/data/settlement_repository.dart';
+import '../../features/transactions/data/template_repository.dart';
 import '../models/receivable_allocation.dart';
 import '../models/recurring_rule.dart';
 import '../models/settlement_summary.dart';
@@ -29,6 +30,7 @@ import '../models/overdue.dart';
 import '../models/organization.dart';
 import '../models/payment_reminder.dart';
 import '../models/report_data.dart';
+import '../models/transaction_template.dart';
 
 // --------------------------------------------------------------------------
 // Infrastructure
@@ -78,6 +80,14 @@ final paymentModeRepositoryProvider = Provider<PaymentModeRepository>(
 
 final recurringRepositoryProvider = Provider<RecurringRepository>(
   (ref) => RecurringRepository(
+    ref.watch(appDatabaseProvider),
+    ref.watch(transactionRepositoryProvider),
+    ref.watch(activityLogRepositoryProvider),
+  ),
+);
+
+final templateRepositoryProvider = Provider<TemplateRepository>(
+  (ref) => TemplateRepository(
     ref.watch(appDatabaseProvider),
     ref.watch(transactionRepositoryProvider),
     ref.watch(activityLogRepositoryProvider),
@@ -496,6 +506,23 @@ final recurringOccurrencesProvider =
       ref.watch(dataRevisionProvider);
       return ref.watch(recurringRepositoryProvider).occurrencesForRule(ruleId);
     });
+
+final templatesProvider =
+    FutureProvider.family<List<TransactionTemplate>, String>((
+      ref,
+      query,
+    ) async {
+      ref.watch(dataRevisionProvider);
+      return ref.watch(templateRepositoryProvider).all(query: query);
+    });
+
+final templateProvider = FutureProvider.family<TransactionTemplate?, int>((
+  ref,
+  id,
+) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(templateRepositoryProvider).getById(id);
+});
 
 final transactionFilterProvider =
     NotifierProvider<TransactionFilterNotifier, TransactionFilter>(

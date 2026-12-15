@@ -31,6 +31,7 @@ class RestoreResult {
     this.paymentModes = 0,
     this.recurringRules = 0,
     this.recurringOccurrences = 0,
+    this.templates = 0,
     required this.preRestoreBackupPath,
   });
 
@@ -43,6 +44,7 @@ class RestoreResult {
   final int paymentModes;
   final int recurringRules;
   final int recurringOccurrences;
+  final int templates;
   final String? preRestoreBackupPath;
 }
 
@@ -101,6 +103,14 @@ class BackupService {
         'recurring_occurrences',
         orderBy: 'id ASC',
       ),
+      'transaction_templates': await db.query(
+        'transaction_templates',
+        orderBy: 'id ASC',
+      ),
+      'template_tags': await db.query(
+        'template_tags',
+        orderBy: 'template_id ASC, tag_id ASC',
+      ),
     };
 
     // Copy attachment files into the archive and make every stored path
@@ -144,6 +154,7 @@ class BackupService {
       'paymentModes': tables['payment_modes']!.length,
       'recurringRules': tables['recurring_rules']!.length,
       'recurringOccurrences': tables['recurring_occurrences']!.length,
+      'templates': tables['transaction_templates']!.length,
     };
 
     final manifest = <String, Object?>{
@@ -280,9 +291,16 @@ class BackupService {
       'recurring_rules',
       'recurring_rule_tags',
       'recurring_occurrences',
+      'transaction_templates',
+      'template_tags',
     ]) {
       tables[key] = _readRows(tablesValue[key]);
     }
+
+    // Templates are additive. Older backups simply have no rows for these
+    // keys. Validate the restored relationships before inserting so a hand
+    // edited or partial archive cannot leave orphaned links behind.
+    _prepareTemplateRows(tables);
 
     // Write attachment files first. If anything fails here, the live database
     // is still untouched.
@@ -330,6 +348,8 @@ class BackupService {
     }
 
     await db.transaction((txn) async {
+      await txn.delete('template_tags');
+      await txn.delete('transaction_templates');
       await txn.delete('recurring_occurrences');
       await txn.delete('recurring_rule_tags');
       await txn.delete('recurring_rules');
@@ -360,6 +380,12 @@ class BackupService {
       }
       for (final row in tables['entities']!) {
         await _insertRestored(txn, 'entities', row);
+      }
+      for (final row in tables['transaction_templates']!) {
+        await _insertRestored(txn, 'transaction_templates', row);
+      }
+      for (final row in tables['template_tags']!) {
+        await _insertRestored(txn, 'template_tags', row);
       }
       for (final row in tables['transactions']!) {
         await _insertRestored(txn, 'transactions', row);
@@ -425,6 +451,7 @@ class BackupService {
       paymentModes: tables['payment_modes']!.length,
       recurringRules: tables['recurring_rules']!.length,
       recurringOccurrences: tables['recurring_occurrences']!.length,
+      templates: tables['transaction_templates']!.length,
       preRestoreBackupPath: safetyPath,
     );
   }
@@ -456,6 +483,68 @@ class BackupService {
       throw BackupException('This backup needs a newer version of NAMU.');
     }
     return manifest;
+  }
+
+  static void _prepareTemplateRows(
+    Map<String, List<Map<String, Object?>>> tables,
+  ) {
+    final entityIds = tables['entities']!
+        .map((row) => (row['id'] as num?)?.toInt())
+        .whereType<int>()
+        .toSet();
+    final categoryIds = tables['categories']!
+        .map((row) => (row['id'] as num?)?.toInt())
+        .whereType<int>()
+        .toSet();
+    final tagIds = tables['tags']!
+        .map((row) => (row['id'] as num?)?.toInt())
+        .whereType<int>()
+        .toSet();
+
+    final templates = <Map<String, Object?>>[];
+    for (final row in tables['transaction_templates']!) {
+      final entityId =
+          (row['entityId'] as num?)?.toInt() ??
+          (row['entity_id'] as num?)?.toInt();
+      if (entityId == null || !entityIds.contains(entityId)) continue;
+      final categoryId =
+          (row['categoryId'] as num?)?.toInt() ??
+          (row['category_id'] as num?)?.toInt();
+      final corrected = <String, Object?>{
+        for (final entry in row.entries)
+          if (entry.key != 'entityId' && entry.key != 'categoryId')
+            entry.key: entry.value,
+      };
+      corrected['entity_id'] = entityId;
+      if (categoryId == null || categoryIds.contains(categoryId)) {
+        corrected['category_id'] = categoryId;
+      } else {
+        corrected['category_id'] = null;
+      }
+      templates.add(corrected);
+    }
+    tables['transaction_templates'] = templates;
+
+    final templateIds = templates
+        .map((row) => (row['id'] as num?)?.toInt())
+        .whereType<int>()
+        .toSet();
+    final links = <Map<String, Object?>>[];
+    for (final row in tables['template_tags']!) {
+      final templateId =
+          (row['templateId'] as num?)?.toInt() ??
+          (row['template_id'] as num?)?.toInt();
+      final tagId =
+          (row['tagId'] as num?)?.toInt() ?? (row['tag_id'] as num?)?.toInt();
+      if (templateId == null ||
+          tagId == null ||
+          !templateIds.contains(templateId) ||
+          !tagIds.contains(tagId)) {
+        continue;
+      }
+      links.add({'template_id': templateId, 'tag_id': tagId});
+    }
+    tables['template_tags'] = links;
   }
 
   ArchiveFile? _find(Archive archive, String name) {

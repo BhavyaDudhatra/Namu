@@ -12,9 +12,11 @@ import '../../../shared/models/enums.dart';
 import '../../../shared/models/ledger_transaction.dart';
 import '../../../shared/models/receivable_allocation.dart';
 import '../../../shared/models/settlement_summary.dart';
+import '../../../shared/models/transaction_template.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../entities/presentation/entity_detail_screen.dart';
+import 'template_form_screen.dart';
 import 'transaction_form_screen.dart';
 
 class TransactionDetailScreen extends ConsumerStatefulWidget {
@@ -65,6 +67,10 @@ class _TransactionDetailScreenState
             onSelected: (value) {
               if (value == 'edit') {
                 _edit(transaction);
+              } else if (value == 'repeat') {
+                _quickRepeat(transaction);
+              } else if (value == 'template') {
+                _saveAsTemplate(transaction);
               } else if (value == 'delete') {
                 _delete(transaction);
               }
@@ -73,6 +79,20 @@ class _TransactionDetailScreenState
               PopupMenuItem(
                 value: 'edit',
                 child: _MenuRow(icon: Icons.edit_outlined, label: 'Edit'),
+              ),
+              PopupMenuItem(
+                value: 'repeat',
+                child: _MenuRow(
+                  icon: Icons.replay_rounded,
+                  label: 'Quick repeat',
+                ),
+              ),
+              PopupMenuItem(
+                value: 'template',
+                child: _MenuRow(
+                  icon: Icons.bookmark_add_outlined,
+                  label: 'Save as template',
+                ),
               ),
               PopupMenuItem(
                 value: 'delete',
@@ -286,6 +306,15 @@ class _TransactionDetailScreenState
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : () => _quickRepeat(transaction),
+                icon: const Icon(Icons.replay_rounded, size: 18),
+                label: const Text('Quick repeat'),
+              ),
             ),
             const SizedBox(height: 8),
             Text(
@@ -507,6 +536,34 @@ class _TransactionDetailScreenState
       ),
     );
     if (mounted) ref.invalidate(transactionProvider(widget.transactionId));
+  }
+
+  Future<void> _quickRepeat(LedgerTransaction transaction) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => TransactionFormScreen(
+          draft: TransactionDraft.fromTransaction(transaction),
+        ),
+      ),
+    );
+    if (saved == true && mounted) {
+      showAppSnackBar(context, 'New transaction saved independently.');
+    }
+  }
+
+  Future<void> _saveAsTemplate(LedgerTransaction transaction) async {
+    final draft = TransactionDraft.fromTransaction(transaction);
+    final label = (transaction.description ?? '').trim().isNotEmpty
+        ? transaction.description!.trim()
+        : transaction.type.sentenceLabel;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TemplateFormScreen(
+          initialDraft: draft,
+          initialName: '$label — ${transaction.entityName}',
+        ),
+      ),
+    );
   }
 
   Future<void> _delete(LedgerTransaction transaction) async {

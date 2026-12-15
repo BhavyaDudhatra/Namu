@@ -22,6 +22,7 @@ import '../../security/presentation/pin_setup_screen.dart';
 import '../../transactions/presentation/organization_screen.dart';
 import '../../transactions/presentation/payment_modes_screen.dart';
 import '../../transactions/presentation/recurring_screen.dart';
+import '../../transactions/presentation/templates_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -132,6 +133,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
                         builder: (_) => const PaymentModesScreen(),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AppCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.bookmark_border_rounded),
+                    title: const Text('Transaction templates'),
+                    subtitle: const Text(
+                      'Save reusable entries and repeat them in one tap',
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const TemplatesScreen(),
                       ),
                     ),
                   ),
@@ -352,6 +370,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             _BackupCount(label: 'Attachments', value: '${result.attachments}'),
             _BackupCount(label: 'Reminders', value: '${result.reminders}'),
+            _BackupCount(label: 'Templates', value: '${result.templates}'),
             if (result.preRestoreBackupPath != null) ...[
               const SizedBox(height: 10),
               Text(

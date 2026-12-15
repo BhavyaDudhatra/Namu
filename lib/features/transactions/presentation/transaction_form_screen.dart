@@ -13,6 +13,7 @@ import '../../../shared/models/enums.dart';
 import '../../../shared/models/ledger_entity.dart';
 import '../../../shared/models/ledger_transaction.dart';
 import '../../../shared/models/organization.dart';
+import '../../../shared/models/transaction_template.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../entities/presentation/entity_form_screen.dart';
@@ -25,11 +26,16 @@ class TransactionFormScreen extends ConsumerStatefulWidget {
     this.initialType,
     this.initialEntityId,
     this.transactionId,
+    this.draft,
   });
 
   final TransactionType? initialType;
   final int? initialEntityId;
   final int? transactionId;
+
+  /// Prefill for a template or Quick Repeat. This always creates a new,
+  /// independent transaction; it never carries an old id or attachment.
+  final TransactionDraft? draft;
 
   @override
   ConsumerState<TransactionFormScreen> createState() =>
@@ -70,7 +76,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   @override
   void initState() {
     super.initState();
-    _type = widget.initialType ?? TransactionType.send;
+    _type = widget.draft?.type ?? widget.initialType ?? TransactionType.send;
     _initialize();
   }
 
@@ -123,6 +129,36 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       return;
     }
 
+    final draft = widget.draft;
+    if (draft != null) {
+      _type = draft.type;
+      _paymentModeKey = draft.paymentModeKey;
+      _date = draft.date;
+      _time = _timeOfDayFromIso(draft.time) ?? TimeOfDay.now();
+      _amount.text = Money.toInput(draft.amountPaise);
+      _description.text = draft.description ?? '';
+      _location.text = draft.location ?? '';
+      _expectReturn = draft.type == TransactionType.send && draft.isRecoverable;
+      _dueDate = draft.dueDate;
+      _expectedReturnDate = draft.expectedReturnDate;
+      _categoryId = draft.categoryId;
+      _categoryName = draft.categoryName;
+      _tagIds = List<int>.from(draft.tagIds);
+      _tagNames = List<String>.from(draft.tagNames);
+      _entityId = draft.entityId;
+      if (draft.entityId != null) {
+        try {
+          _selected = await ref.read(
+            entityLedgerProvider(draft.entityId!).future,
+          );
+        } catch (_) {
+          _selected = null;
+        }
+      }
+      if (mounted) setState(() {});
+      return;
+    }
+
     if (widget.initialEntityId != null) {
       _entityId = widget.initialEntityId;
       _selected = await ref.read(
@@ -130,6 +166,16 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       );
       if (mounted) setState(() {});
     }
+  }
+
+  static TimeOfDay? _timeOfDayFromIso(String value) {
+    final parts = value.split(':');
+    if (parts.isEmpty) return null;
+    final hour = int.tryParse(parts.first);
+    final minute = parts.length > 1 ? int.tryParse(parts[1]) : 0;
+    if (hour == null || minute == null) return null;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return TimeOfDay(hour: hour, minute: minute);
   }
 
   @override

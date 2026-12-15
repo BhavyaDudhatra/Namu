@@ -276,6 +276,38 @@ class AppDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE transaction_templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        entity_id INTEGER NOT NULL,
+        transaction_type TEXT NOT NULL CHECK (transaction_type IN ('send','receive')),
+        amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+        payment_mode TEXT NOT NULL,
+        transaction_time TEXT NOT NULL DEFAULT '09:00',
+        description TEXT,
+        location TEXT,
+        is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0,1)),
+        due_date TEXT,
+        expected_return_date TEXT,
+        category_id INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (entity_id) REFERENCES entities (id) ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (category_id) REFERENCES categories (id) ON UPDATE CASCADE ON DELETE SET NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE template_tags (
+        template_id INTEGER NOT NULL,
+        tag_id INTEGER NOT NULL,
+        PRIMARY KEY (template_id, tag_id),
+        FOREIGN KEY (template_id) REFERENCES transaction_templates (id) ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (tag_id) REFERENCES tags (id) ON UPDATE CASCADE ON DELETE CASCADE
+      )
+    ''');
+
     await db.execute('CREATE INDEX idx_entities_type ON entities (type)');
     await db.execute('CREATE INDEX idx_entities_name ON entities (name)');
     await db.execute(
@@ -332,6 +364,15 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_recurring_occurrences_rule ON recurring_occurrences (rule_id, scheduled_date)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_transaction_templates_name ON transaction_templates (name)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_transaction_templates_entity ON transaction_templates (entity_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_template_tags_tag ON template_tags (tag_id)',
     );
 
     await _seedDefaults(db);
@@ -532,6 +573,51 @@ class AppDatabase {
             'CREATE INDEX IF NOT EXISTS idx_recurring_occurrences_rule ON recurring_occurrences (rule_id, scheduled_date)',
           );
           break;
+        case 8:
+          // Transaction templates are additive. No existing transaction,
+          // balance or recurring row is changed by this migration.
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS transaction_templates (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              entity_id INTEGER NOT NULL,
+              transaction_type TEXT NOT NULL CHECK (transaction_type IN ('send','receive')),
+              amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+              payment_mode TEXT NOT NULL,
+              transaction_time TEXT NOT NULL DEFAULT '09:00',
+              description TEXT,
+              location TEXT,
+              is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0,1)),
+              due_date TEXT,
+              expected_return_date TEXT,
+              category_id INTEGER,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              FOREIGN KEY (entity_id) REFERENCES entities (id) ON UPDATE CASCADE ON DELETE CASCADE,
+              FOREIGN KEY (category_id) REFERENCES categories (id) ON UPDATE CASCADE ON DELETE SET NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS template_tags (
+              template_id INTEGER NOT NULL,
+              tag_id INTEGER NOT NULL,
+              PRIMARY KEY (template_id, tag_id),
+              FOREIGN KEY (template_id) REFERENCES transaction_templates (id) ON UPDATE CASCADE ON DELETE CASCADE,
+              FOREIGN KEY (tag_id) REFERENCES tags (id) ON UPDATE CASCADE ON DELETE CASCADE
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_transaction_templates_name '
+            'ON transaction_templates (name)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_transaction_templates_entity '
+            'ON transaction_templates (entity_id)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_template_tags_tag ON template_tags (tag_id)',
+          );
+          break;
         default:
           break;
       }
@@ -551,6 +637,8 @@ class AppDatabase {
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('template_tags');
+      await txn.delete('transaction_templates');
       await txn.delete('recurring_occurrences');
       await txn.delete('recurring_rule_tags');
       await txn.delete('recurring_rules');

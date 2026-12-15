@@ -12,6 +12,7 @@ import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/ledger_tiles.dart';
 import '../../settings/presentation/settings_screen.dart';
 import 'transaction_detail_screen.dart';
+import 'templates_screen.dart';
 import 'transaction_filter_sheet.dart';
 import 'transaction_form_screen.dart';
 
@@ -84,6 +85,13 @@ class _TransactionListScreenState extends ConsumerState<TransactionListScreen> {
                   ),
                 ),
             ],
+          ),
+          IconButton(
+            tooltip: 'Transaction templates',
+            onPressed: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const TemplatesScreen())),
+            icon: const Icon(Icons.bookmark_border_rounded),
           ),
           IconButton(
             tooltip: 'Settings',
