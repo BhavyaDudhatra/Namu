@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -8,6 +9,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/services/attachment_service.dart';
 import '../../../core/services/backup_service.dart';
+import '../../../core/services/csv_import_service.dart';
+import '../../../core/services/csv_service.dart';
 import '../../../core/services/excel_export_service.dart';
 import '../../../core/services/excel_import_service.dart';
 import '../../../core/services/notification_service.dart';
@@ -184,6 +187,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onRestore: _restoreBackup,
                   onExportExcel: _exportExcel,
                   onImportExcel: _importExcel,
+                  onExportCsv: _exportCsv,
+                  onImportCsv: _importCsv,
                   onClearData: _clearData,
                 ),
                 const SectionTitle(title: 'About'),
@@ -490,6 +495,94 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       );
     });
+  }
+
+  Future<void> _exportCsv() async {
+    final transactions = await ref
+        .read(transactionRepositoryProvider)
+        .query(const TransactionFilter(sort: TransactionSort.oldest));
+    final csv = CsvService.transactionsToCsv(transactions);
+    if (!mounted) return;
+    await showExportOptions(
+      context,
+      bytes: Uint8List.fromList(utf8.encode(csv)),
+      fileName: ExcelExportService.transactionsFileName('NAMU_transactions'),
+      mimeType: 'text/csv',
+      title: 'Export transactions CSV',
+      subtitle:
+          'Same columns as the Excel transactions sheet, including '
+          'obligation and due-date fields.',
+    );
+  }
+
+  Future<void> _importCsv() async {
+    final file = await _pickFile(
+      title: 'Select transactions CSV',
+      extensions: const ['csv', 'txt'],
+    );
+    if (file == null) return;
+    await _run('Importing CSV…', () async {
+      final bytes = await _readFile(file);
+      final service = CsvImportService(
+        ref.read(entityRepositoryProvider),
+        ref.read(transactionRepositoryProvider),
+        ref.read(organizationRepositoryProvider),
+        ref.read(paymentModeRepositoryProvider),
+      );
+      final result = await service.importText(utf8.decode(bytes));
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (!mounted) return;
+      await _showImportResult(result);
+    });
+  }
+
+  Future<void> _showImportResult(ExcelImportResult result) async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(
+          result.failed == 0
+              ? Icons.check_circle_outline_rounded
+              : Icons.info_outline_rounded,
+        ),
+        title: const Text('Import finished'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(result.summary),
+            if (result.messages.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 140,
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final message in result.messages.take(20))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            '· $message',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: AppColors.muted(context)),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _clearData() async {
@@ -862,6 +955,8 @@ class _DataCard extends StatelessWidget {
     required this.onRestore,
     required this.onExportExcel,
     required this.onImportExcel,
+    required this.onExportCsv,
+    required this.onImportCsv,
     required this.onClearData,
   });
 
@@ -871,6 +966,8 @@ class _DataCard extends StatelessWidget {
   final Future<void> Function() onRestore;
   final Future<void> Function() onExportExcel;
   final Future<void> Function() onImportExcel;
+  final Future<void> Function() onExportCsv;
+  final Future<void> Function() onImportCsv;
   final Future<void> Function() onClearData;
 
   @override
@@ -925,6 +1022,28 @@ class _DataCard extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             enabled: !busy,
             onTap: busy ? null : onImportExcel,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.table_view_outlined),
+            title: const Text('Export transactions CSV'),
+            subtitle: const Text(
+              'Plain-text spreadsheet with the same columns as Excel',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            enabled: !busy,
+            onTap: busy ? null : onExportCsv,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.upload_outlined),
+            title: const Text('Import transactions from CSV'),
+            subtitle: const Text('Safe to repeat — duplicates are skipped'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            enabled: !busy,
+            onTap: busy ? null : onImportCsv,
           ),
           Divider(height: 1, color: AppColors.lineColor(context)),
           ListTile(

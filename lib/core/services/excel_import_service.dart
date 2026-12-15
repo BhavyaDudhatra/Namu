@@ -66,6 +66,11 @@ class ExcelImportService {
     }
 
     final rows = sheet.rows.map((row) => row.map(_cellText).toList()).toList();
+    return importRows(rows);
+  }
+
+  /// Shared row importer used by both Excel workbooks and CSV files.
+  Future<ExcelImportResult> importRows(List<List<String>> rows) async {
     final headerInfo = _findHeader(rows);
     if (headerInfo == null) {
       throw const FormatException(

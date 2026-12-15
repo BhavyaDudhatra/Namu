@@ -225,6 +225,36 @@ class ReportFilter {
     return preset.label;
   }
 
+  Map<String, Object?> toMap() => {
+    'preset': preset.name,
+    'customStart': customStart?.toIso8601String(),
+    'customEnd': customEnd?.toIso8601String(),
+    'entityType': entityType?.name,
+  };
+
+  factory ReportFilter.fromMap(Map<String, Object?> map) {
+    ReportDatePreset presetFor(Object? value) {
+      for (final preset in ReportDatePreset.values) {
+        if (preset.name == value) return preset;
+      }
+      return ReportDatePreset.thisMonth;
+    }
+
+    EntityType? entityTypeFor(Object? value) {
+      for (final type in EntityType.values) {
+        if (type.name == value) return type;
+      }
+      return null;
+    }
+
+    return ReportFilter(
+      preset: presetFor(map['preset']),
+      customStart: DateTime.tryParse(map['customStart'] as String? ?? ''),
+      customEnd: DateTime.tryParse(map['customEnd'] as String? ?? ''),
+      entityType: entityTypeFor(map['entityType']),
+    );
+  }
+
   ReportFilter copyWith({
     ReportDatePreset? preset,
     DateTime? customStart,
@@ -238,6 +268,30 @@ class ReportFilter {
       entityType: identical(entityType, _unset)
           ? this.entityType
           : entityType as EntityType?,
+    );
+  }
+}
+
+/// A named [ReportFilter] persisted in local settings. Relative presets
+/// (today/this month/…) keep their meaning when re-applied later; custom
+/// ranges store absolute dates.
+class SavedReportFilter {
+  const SavedReportFilter({required this.name, required this.filter});
+
+  final String name;
+  final ReportFilter filter;
+
+  Map<String, Object?> toMap() => {'name': name, 'filter': filter.toMap()};
+
+  factory SavedReportFilter.fromMap(Map<String, Object?> map) {
+    final rawFilter = map['filter'];
+    return SavedReportFilter(
+      name: (map['name'] as String? ?? '').trim(),
+      filter: rawFilter is Map
+          ? ReportFilter.fromMap(
+              rawFilter.map((key, value) => MapEntry(key.toString(), value)),
+            )
+          : const ReportFilter(),
     );
   }
 }

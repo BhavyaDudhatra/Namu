@@ -42,6 +42,7 @@ class AppConstants {
   static const String settingLastBackupAt = 'last_backup_at';
   static const String settingReminderTime = 'reminder_time';
   static const String settingOnboardingDone = 'onboarding_done';
+  static const String settingSavedReportFilters = 'saved_report_filters';
 
   /// Default local reminder notification time.
   static const String defaultReminderTime = '09:00';

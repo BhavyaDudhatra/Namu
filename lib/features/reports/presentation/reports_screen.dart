@@ -93,6 +93,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 _PresetBar(filter: filter),
                 const SizedBox(height: 10),
                 _EntityTypeBar(filter: filter),
+                _SavedFiltersRow(filter: filter),
                 if (filter.preset == ReportDatePreset.custom)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
@@ -406,6 +407,90 @@ class _EntityTypeBar extends ConsumerWidget {
           ),
       ],
     );
+  }
+}
+
+class _SavedFiltersRow extends ConsumerWidget {
+  const _SavedFiltersRow({required this.filter});
+
+  final ReportFilter filter;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saved = ref.watch(savedReportFiltersProvider).value ?? const [];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SizedBox(
+        height: 42,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ActionChip(
+                avatar: const Icon(Icons.bookmark_add_outlined, size: 16),
+                label: const Text('Save current filter'),
+                onPressed: () => _saveCurrent(context, ref),
+              ),
+            ),
+            for (final item in saved)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: InputChip(
+                  label: Text(item.name),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () =>
+                      ref.read(reportFilterProvider.notifier).set(item.filter),
+                  onDeleted: () async {
+                    await ref
+                        .read(settingsRepositoryProvider)
+                        .deleteSavedReportFilter(item.name);
+                    ref.read(dataRevisionProvider.notifier).bump();
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveCurrent(BuildContext context, WidgetRef ref) async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Save this filter'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(
+            labelText: 'Filter name',
+            hintText: 'e.g. This month, people only',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    final clean = name?.trim() ?? '';
+    if (clean.isEmpty || !context.mounted) return;
+    await ref
+        .read(settingsRepositoryProvider)
+        .addSavedReportFilter(clean, filter);
+    ref.read(dataRevisionProvider.notifier).bump();
+    if (context.mounted) {
+      showAppSnackBar(context, 'Saved filter "$clean".');
+    }
   }
 }
 

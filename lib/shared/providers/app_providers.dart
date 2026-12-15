@@ -688,6 +688,13 @@ final reportDataProvider = FutureProvider<ReportData>((ref) async {
   return ref.watch(reportRepositoryProvider).build(filter);
 });
 
+final savedReportFiltersProvider = FutureProvider<List<SavedReportFilter>>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(settingsRepositoryProvider).savedReportFilters();
+});
+
 // --------------------------------------------------------------------------
 // Reminders
 // --------------------------------------------------------------------------

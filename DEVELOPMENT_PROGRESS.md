@@ -5,10 +5,33 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v10**
 - Analyzer: clean
-- Test suite: **92/92 passing**
+- Test suite: **97/97 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 11 - Phase 3A (saved report filters + CSV import/export)
+
+**Implemented features**
+
+- Named saved report filters stored locally in settings (JSON): save the current preset/custom
+  range + entity-type filter from Reports, re-apply with one tap, delete via the chip. Saving
+  the same name replaces it. Relative presets keep their meaning when re-applied.
+- CSV export/import for transactions with the same columns, obligation flags, due dates and
+  duplicate-skip behavior as Excel. A dependency-free CSV parser handles quoted commas,
+  doubled quotes and CRLF. Excel and CSV imports now share one validated row importer.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `97/97 passed` (5 new tests: saved-filter model/storage, CSV parse/build,
+  CSV transaction round-trip).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 10 - Phase 2H (attachment viewer improvements)
 
@@ -352,8 +375,8 @@
 - **Phase 2:** complete (categories/tags, custom payment modes, recurring transactions,
   templates/quick repeat, local contact import, financial obligations, global search,
   bulk actions, attachment viewer).
-- **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
-  custom-period entity statements.
+- **Phase 3:** advanced outstanding/cashflow reports, custom-period entity statements.
+  (Done so far: saved report filters, CSV import/export.)
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,
   encrypted backup.
 - **Phase 5:** multiple books, English/Hindi/Gujarati localization, Android shortcuts/widgets,
