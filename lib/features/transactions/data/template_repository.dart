@@ -89,6 +89,7 @@ class TemplateRepository {
     String? description,
     String? location,
     bool isRecoverable = true,
+    bool isRepayable = false,
     DateTime? dueDate,
     DateTime? expectedReturnDate,
     int? categoryId,
@@ -104,6 +105,8 @@ class TemplateRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     final cleanName = await _uniqueName(db, name);
     final recoverable = type == TransactionType.send && isRecoverable;
+    final repayable = type == TransactionType.receive && isRepayable;
+    final obligation = recoverable || repayable;
     return db.transaction<int>((txn) async {
       final id = await txn.insert('transaction_templates', {
         'name': cleanName,
@@ -115,8 +118,11 @@ class TemplateRepository {
         'description': _nullIfEmpty(description),
         'location': _nullIfEmpty(location),
         'is_recoverable': recoverable ? 1 : 0,
-        'due_date': dueDate == null ? null : AppDate.isoDate(dueDate),
-        'expected_return_date': expectedReturnDate == null
+        'is_repayable': repayable ? 1 : 0,
+        'due_date': !obligation || dueDate == null
+            ? null
+            : AppDate.isoDate(dueDate),
+        'expected_return_date': !obligation || expectedReturnDate == null
             ? null
             : AppDate.isoDate(expectedReturnDate),
         'category_id': categoryId,
@@ -145,6 +151,7 @@ class TemplateRepository {
     String? description,
     String? location,
     bool isRecoverable = true,
+    bool isRepayable = false,
     DateTime? dueDate,
     DateTime? expectedReturnDate,
     int? categoryId,
@@ -160,6 +167,8 @@ class TemplateRepository {
     final now = DateTime.now().toUtc().toIso8601String();
     final cleanName = await _uniqueName(db, name, excludeId: id);
     final recoverable = type == TransactionType.send && isRecoverable;
+    final repayable = type == TransactionType.receive && isRepayable;
+    final obligation = recoverable || repayable;
     await db.transaction((txn) async {
       await txn.update(
         'transaction_templates',
@@ -173,8 +182,11 @@ class TemplateRepository {
           'description': _nullIfEmpty(description),
           'location': _nullIfEmpty(location),
           'is_recoverable': recoverable ? 1 : 0,
-          'due_date': dueDate == null ? null : AppDate.isoDate(dueDate),
-          'expected_return_date': expectedReturnDate == null
+          'is_repayable': repayable ? 1 : 0,
+          'due_date': !obligation || dueDate == null
+              ? null
+              : AppDate.isoDate(dueDate),
+          'expected_return_date': !obligation || expectedReturnDate == null
               ? null
               : AppDate.isoDate(expectedReturnDate),
           'category_id': categoryId,
@@ -207,6 +219,7 @@ class TemplateRepository {
       description: template.description,
       location: template.location,
       isRecoverable: template.isRecoverable,
+      isRepayable: template.isRepayable,
       dueDate: template.dueDate,
       expectedReturnDate: template.expectedReturnDate,
       categoryId: template.categoryId,
@@ -229,6 +242,7 @@ class TemplateRepository {
       description: template.description,
       location: template.location,
       isRecoverable: template.isRecoverable,
+      isRepayable: template.isRepayable,
       dueDate: template.dueDate,
       expectedReturnDate: template.expectedReturnDate,
       categoryId: template.categoryId,
@@ -271,6 +285,7 @@ class TemplateRepository {
       description: transaction.description,
       location: transaction.location,
       isRecoverable: transaction.isRecoverable,
+      isRepayable: transaction.isRepayable,
       dueDate: transaction.dueDate,
       expectedReturnDate: transaction.expectedReturnDate,
       categoryId: transaction.categoryId,
@@ -303,6 +318,7 @@ class TemplateRepository {
       description: template.description,
       location: template.location,
       isRecoverable: template.isRecoverable,
+      isRepayable: template.isRepayable,
       dueDate: template.dueDate,
       expectedReturnDate: template.expectedReturnDate,
       categoryId: template.categoryId,

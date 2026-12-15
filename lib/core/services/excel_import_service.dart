@@ -106,16 +106,25 @@ class ExcelImportService {
           _value(row, map['transaction type']),
         );
 
-        final recoverableRaw = _value(
-          row,
-          map['will get back'],
-        ).trim().toLowerCase();
-        final isRecoverable = recoverableRaw.isEmpty
-            ? true
-            : !(recoverableRaw == 'no' ||
-                  recoverableRaw == 'false' ||
-                  recoverableRaw == '0' ||
-                  recoverableRaw == 'n');
+        final recoverableRaw = _value(row, map['will get back']);
+        final needToRepayRaw = _value(row, map['need to repay']);
+        final obligationRaw = _value(row, map['obligation']);
+        final isRecoverable = transactionType == TransactionType.send
+            ? _parseObligationFlag(
+                recoverableRaw,
+                obligationRaw,
+                'recoverable',
+                fallback: true,
+              )
+            : true;
+        final isRepayable = transactionType == TransactionType.receive
+            ? _parseObligationFlag(
+                needToRepayRaw,
+                obligationRaw,
+                'repayable',
+                fallback: false,
+              )
+            : false;
         final amountPaise = _parseAmount(_value(row, map['amount']));
         if (amountPaise == null || amountPaise <= 0) {
           failed++;
@@ -134,6 +143,13 @@ class ExcelImportService {
           messages.add('Row $rowNumber: time is not valid.');
           continue;
         }
+        final dueDate = _parseDate(_value(row, map['due date']));
+        final expectedIndex =
+            map['expected return repayment'] ??
+            map['expected return repayment date'] ??
+            map['expected return'] ??
+            map['expected repayment'];
+        final expectedReturnDate = _parseDate(_value(row, expectedIndex));
         final modeRaw = _value(row, map['payment mode']).trim();
         final modeKey = await _resolveModeKey(modeRaw);
         final description = _value(row, map['description']).trim();
@@ -184,6 +200,10 @@ class ExcelImportService {
           time,
           description,
           location,
+          isRecoverable ? 1 : 0,
+          isRepayable ? 1 : 0,
+          dueDate == null ? '' : AppDate.isoDate(dueDate),
+          expectedReturnDate == null ? '' : AppDate.isoDate(expectedReturnDate),
         ].join('|');
 
         final existing =
@@ -204,6 +224,9 @@ class ExcelImportService {
           description: description.isEmpty ? null : description,
           location: location.isEmpty ? null : location,
           isRecoverable: isRecoverable,
+          isRepayable: isRepayable,
+          dueDate: dueDate,
+          expectedReturnDate: expectedReturnDate,
           categoryId: categoryId,
           tagIds: tagIds,
         );
@@ -278,7 +301,40 @@ class ExcelImportService {
       transaction.time,
       transaction.description ?? '',
       transaction.location ?? '',
+      transaction.isRecoverable ? 1 : 0,
+      transaction.isRepayable ? 1 : 0,
+      transaction.dueDate == null ? '' : AppDate.isoDate(transaction.dueDate!),
+      transaction.expectedReturnDate == null
+          ? ''
+          : AppDate.isoDate(transaction.expectedReturnDate!),
     ].join('|');
+  }
+
+  static bool _parseObligationFlag(
+    String primary,
+    String secondary,
+    String positive, {
+    required bool fallback,
+  }) {
+    final value = primary.trim().toLowerCase().replaceAll('-', ' ');
+    if (value == 'no' ||
+        value == 'false' ||
+        value == '0' ||
+        value == 'n' ||
+        value == 'non $positive') {
+      return false;
+    }
+    if (value == 'yes' ||
+        value == 'true' ||
+        value == '1' ||
+        value == 'y' ||
+        value == positive) {
+      return true;
+    }
+    final other = secondary.trim().toLowerCase().replaceAll('-', ' ');
+    if (other.contains('non $positive')) return false;
+    if (other.contains(positive)) return true;
+    return fallback;
   }
 
   String _value(List<String> row, int? index) {
@@ -374,8 +430,8 @@ class ExcelImportService {
   static DateTime? _parseDate(String value) {
     final text = value.trim();
     if (text.isEmpty) return null;
-    final iso = AppDate.parseIsoDate(text);
-    if (iso != null) return iso;
+    // NAMU exports use DD-MM-YYYY. That must be tried before the ISO parser,
+    // which would otherwise read "01-04-2025" as year 1, month 4, day 2025.
     final match = RegExp(r'^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$')
         .firstMatch(text);
     if (match != null) {
@@ -390,7 +446,7 @@ class ExcelImportService {
       }
       return null;
     }
-    return DateTime.tryParse(text);
+    return AppDate.parseIsoDate(text) ?? DateTime.tryParse(text);
   }
 
   static String? _parseTime(String value) {

@@ -3,12 +3,74 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v9**
+- Database schema: **v10**
 - Analyzer: clean
-- Test suite: **65/65 passing**
+- Test suite: **80/80 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 7 - Financial obligations (repayable / non-repayable, both directions)
+
+**Implemented features**
+
+- Send transactions ask "Expect repayment?": recoverable sends remain receivable principals
+  (allocations, due dates, overdue); non-recoverable sends are gifts/expenses and cannot receive
+  repayment allocations.
+- Receive transactions ask "Need to repay?": repayable receives are borrowed-money payables
+  (due dates, overdue, remaining payable); non-repayable receives are ordinary income and are
+  never counted as payables.
+- Settlement now works in both directions with a separate additive `payable_allocations` table:
+  non-recoverable sends repay repayable receives (partial/multiple/full, FIFO oldest-first,
+  manual linking, reversal, same-entity and over-allocation checks). Receivable allocations
+  keep their existing behavior, except borrowed (repayable) receives can no longer also settle
+  a receivable, and recoverable sends can no longer also repay a payable — preventing
+  double-counting. Editing/deleting linked transactions trims or removes invalid allocations.
+- `FinanceService` remains the single arithmetic source: receivable/payable principal
+  outstanding, net obligation, non-repayable receives, unallocated repayment sends, and
+  both-direction overdue/aging. Legacy net balance is preserved for existing data (linked
+  payable repayments are added back so a repaid borrowing settles).
+- UI integration: transaction form/detail/list/filter (new Obligation filter), entity profile,
+  dashboard recovery cards, Reports receivables/payables, Overdue screen (direction filter and
+  separate receivable/payable summaries), templates, Quick Repeat drafts and recurring rules.
+- Excel export/import and PDF statements carry obligation labels, due/expected dates and
+  receivable/payable outstanding. Import also fixes DD-MM-YYYY date parsing (previously the ISO
+  parser misread export dates). Backup/restore includes payable allocations with validation;
+  older backups without the new fields restore as non-repayable.
+
+**Database migrations**
+
+- v9 -> v10 is additive: `transactions.is_repayable`, `transaction_templates.is_repayable`,
+  `recurring_rules.is_repayable` (all default 0 = non-repayable; old receives are never inferred
+  to be loans), new `payable_allocations` table, and indexes
+  (`idx_transactions_repayable`, `idx_payable_alloc_payable`, `idx_payable_alloc_repayment`).
+  No existing transaction, receivable allocation or balance is rewritten.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `80/80 passed` (15 new obligation tests cover both-direction settlement,
+  FIFO/manual/reversal, over-allocation and entity matching, edit/delete reconciliation,
+  overdue in both directions, dashboard/report totals, templates/recurring/Quick Repeat,
+  v9->v10 migration, new/older backup restore, and Excel round-trip).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
+**Known limitations**
+
+- Opening balances are not repayable principals; they remain part of the legacy net balance and
+  recoverable-outstanding figures exactly as before.
+- Recurring repayable receives are generated without a transaction due date (recurring rules
+  have no due-date fields); the transaction form still supports due dates.
+
+**Manual device verification pending**
+
+- `MANUAL_DEVICE_VERIFICATION_PENDING` remains for all real-device checks (install, permissions,
+  camera/gallery, notifications, contact import, share/open).
 
 ### Batch 6 - Phase 2E (local contact import)
 
@@ -214,7 +276,7 @@
 
 - **Phase 2:** global search, bulk actions, attachment viewer improvements.
   (Done in Phase 2 so far: categories/tags, custom payment modes, recurring transactions,
-  templates/quick repeat, local contact import.)
+  templates/quick repeat, local contact import, financial obligations.)
 - **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
   custom-period entity statements.
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,

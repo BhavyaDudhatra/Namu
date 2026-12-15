@@ -371,6 +371,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _BackupCount(label: 'Attachments', value: '${result.attachments}'),
             _BackupCount(label: 'Reminders', value: '${result.reminders}'),
             _BackupCount(label: 'Templates', value: '${result.templates}'),
+            _BackupCount(
+              label: 'Payable repayments',
+              value: '${result.payableAllocations}',
+            ),
             if (result.preRestoreBackupPath != null) ...[
               const SizedBox(height: 10),
               Text(

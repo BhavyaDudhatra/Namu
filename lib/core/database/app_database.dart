@@ -138,6 +138,8 @@ class AppDatabase {
         location TEXT,
         -- For sent money: 1 = expected back (affects balance), 0 = gift/expense (no balance).
         is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0, 1)),
+        -- For received money: 1 = borrowed money that must be repaid, 0 = ordinary income.
+        is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0, 1)),
         due_date TEXT,
         expected_return_date TEXT,
         -- Optional organization. Deleting a category clears this reference.
@@ -226,6 +228,20 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE TABLE payable_allocations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        payable_transaction_id INTEGER NOT NULL,
+        repayment_transaction_id INTEGER NOT NULL,
+        allocated_amount_paise INTEGER NOT NULL CHECK (allocated_amount_paise > 0),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (payable_transaction_id) REFERENCES transactions (id)
+          ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (repayment_transaction_id) REFERENCES transactions (id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
       CREATE TABLE recurring_rules (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         entity_id INTEGER NOT NULL,
@@ -242,6 +258,7 @@ class AppDatabase {
         description TEXT,
         location TEXT,
         is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0,1)),
+        is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0,1)),
         category_id INTEGER,
         last_generated_date TEXT,
         created_at TEXT NOT NULL,
@@ -288,6 +305,7 @@ class AppDatabase {
         description TEXT,
         location TEXT,
         is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0,1)),
+        is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0,1)),
         due_date TEXT,
         expected_return_date TEXT,
         category_id INTEGER,
@@ -335,6 +353,9 @@ class AppDatabase {
       'CREATE INDEX idx_transactions_expected_return_date ON transactions (expected_return_date)',
     );
     await db.execute(
+      'CREATE INDEX idx_transactions_repayable ON transactions (is_repayable)',
+    );
+    await db.execute(
       'CREATE INDEX idx_transactions_category ON transactions (category_id)',
     );
     await db.execute(
@@ -355,6 +376,12 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_alloc_receive ON receivable_allocations (receive_transaction_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_payable_alloc_payable ON payable_allocations (payable_transaction_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_payable_alloc_repayment ON payable_allocations (repayment_transaction_id)',
     );
     await db.execute(
       'CREATE INDEX idx_recurring_rules_next ON recurring_rules (status, next_due_date)',
@@ -618,11 +645,86 @@ class AppDatabase {
             'CREATE INDEX IF NOT EXISTS idx_template_tags_tag ON template_tags (tag_id)',
           );
           break;
+        case 9:
+          // Financial obligations are additive: existing receives become
+          // non-repayable (the default) and are never inferred to be loans.
+          // Existing sends keep their stored recoverable flag untouched.
+          // Guards keep partial/legacy test schemas and interrupted upgrades
+          // from failing on a repeated or absent optional table.
+          if (await _tableExists(db, 'transactions') &&
+              !await _columnExists(db, 'transactions', 'is_repayable')) {
+            await db.execute(
+              "ALTER TABLE transactions ADD COLUMN is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0, 1))",
+            );
+          }
+          if (await _tableExists(db, 'transaction_templates') &&
+              !await _columnExists(
+                db,
+                'transaction_templates',
+                'is_repayable',
+              )) {
+            await db.execute(
+              "ALTER TABLE transaction_templates ADD COLUMN is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0,1))",
+            );
+          }
+          if (await _tableExists(db, 'recurring_rules') &&
+              !await _columnExists(db, 'recurring_rules', 'is_repayable')) {
+            await db.execute(
+              "ALTER TABLE recurring_rules ADD COLUMN is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0,1))",
+            );
+          }
+          if (await _tableExists(db, 'transactions')) {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS payable_allocations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                payable_transaction_id INTEGER NOT NULL,
+                repayment_transaction_id INTEGER NOT NULL,
+                allocated_amount_paise INTEGER NOT NULL CHECK (allocated_amount_paise > 0),
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (payable_transaction_id) REFERENCES transactions (id)
+                  ON UPDATE CASCADE ON DELETE CASCADE,
+                FOREIGN KEY (repayment_transaction_id) REFERENCES transactions (id)
+                  ON UPDATE CASCADE ON DELETE CASCADE
+              )
+            ''');
+            if (await _columnExists(db, 'transactions', 'is_repayable')) {
+              await db.execute(
+                'CREATE INDEX IF NOT EXISTS idx_transactions_repayable '
+                'ON transactions (is_repayable)',
+              );
+            }
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_payable_alloc_payable '
+              'ON payable_allocations (payable_transaction_id)',
+            );
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_payable_alloc_repayment '
+              'ON payable_allocations (repayment_transaction_id)',
+            );
+          }
+          break;
         default:
           break;
       }
       version++;
     }
+  }
+
+  static Future<bool> _tableExists(DatabaseExecutor db, String table) async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [table],
+    );
+    return rows.isNotEmpty;
+  }
+
+  static Future<bool> _columnExists(
+    DatabaseExecutor db,
+    String table,
+    String column,
+  ) async {
+    final rows = await db.rawQuery('PRAGMA table_info($table)');
+    return rows.any((row) => row['name'] == column);
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
@@ -642,6 +744,7 @@ class AppDatabase {
       await txn.delete('recurring_occurrences');
       await txn.delete('recurring_rule_tags');
       await txn.delete('recurring_rules');
+      await txn.delete('payable_allocations');
       await txn.delete('receivable_allocations');
       await txn.delete('transaction_tags');
       await txn.delete('attachments');

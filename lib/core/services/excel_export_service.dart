@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
 
+import '../../core/utils/app_date.dart';
 import '../../core/utils/money.dart';
 import '../../shared/models/enums.dart';
 import '../../shared/models/ledger_entity.dart';
@@ -141,6 +142,10 @@ class ExcelExportService {
       'Description',
       'Location',
       'Will Get Back',
+      'Obligation',
+      'Need to Repay',
+      'Due Date',
+      'Expected Return/Repayment',
       'Category',
       'Tags',
     ];
@@ -160,9 +165,21 @@ class ExcelExportService {
         TextCellValue(transaction.description ?? ''),
         TextCellValue(transaction.location ?? ''),
         TextCellValue(
-          transaction.isSend
-              ? (transaction.isRecoverable ? 'Yes' : 'No')
-              : 'Yes',
+          transaction.isSend ? (transaction.isRecoverable ? 'Yes' : 'No') : '',
+        ),
+        TextCellValue(transaction.obligationLabel),
+        TextCellValue(
+          transaction.isSend ? '' : (transaction.isRepayable ? 'Yes' : 'No'),
+        ),
+        TextCellValue(
+          transaction.dueDate == null
+              ? ''
+              : AppDate.displayDate(transaction.dueDate!),
+        ),
+        TextCellValue(
+          transaction.expectedReturnDate == null
+              ? ''
+              : AppDate.displayDate(transaction.expectedReturnDate!),
         ),
         TextCellValue(transaction.categoryLabel),
         TextCellValue(transaction.tags.isEmpty ? '' : transaction.tagsLabel),
@@ -175,7 +192,25 @@ class ExcelExportService {
       );
     }
 
-    _widths(sheet, [18, 26, 12, 16, 16, 18, 14, 10, 38, 24, 11, 16, 26]);
+    _widths(sheet, [
+      18,
+      26,
+      12,
+      16,
+      16,
+      18,
+      14,
+      10,
+      38,
+      24,
+      11,
+      18,
+      13,
+      14,
+      20,
+      16,
+      26,
+    ]);
   }
 
   static void _ledgerSheet(
@@ -193,7 +228,11 @@ class ExcelExportService {
       'Opening Type',
       'Total Sent (₹)',
       'Total Received (₹)',
-      'Outstanding (₹)',
+      'Recoverable Sent (₹)',
+      'Receivable Outstanding (₹)',
+      'Repayable Received (₹)',
+      'Payable Outstanding (₹)',
+      'Net Outstanding (₹)',
       'Status',
       'Transactions',
       'Archived',
@@ -212,13 +251,17 @@ class ExcelExportService {
         TextCellValue(entity.openingBalanceType.shortLabel),
         DoubleCellValue(ledger.totalSentPaise / 100),
         DoubleCellValue(ledger.totalReceivedPaise / 100),
+        DoubleCellValue(ledger.recoverableSentPaise / 100),
+        DoubleCellValue(ledger.recoverablePrincipalOutstandingPaise / 100),
+        DoubleCellValue(ledger.repayableReceivedPaise / 100),
+        DoubleCellValue(ledger.payableOutstandingPaise / 100),
         DoubleCellValue(ledger.outstandingPaise / 100),
         TextCellValue(ledger.status.shortLabel),
         IntCellValue(ledger.transactionCount),
         TextCellValue(entity.isArchived ? 'Yes' : 'No'),
       ]);
       final rowIndex = sheet.maxRows - 1;
-      for (final column in [4, 6, 7, 8]) {
+      for (final column in [4, 6, 7, 8, 9, 10, 11]) {
         sheet
             .cell(
               CellIndex.indexByColumnRow(
@@ -231,7 +274,24 @@ class ExcelExportService {
         );
       }
     }
-    _widths(sheet, [10, 28, 16, 28, 18, 14, 16, 18, 18, 12, 14, 10]);
+    _widths(sheet, [
+      10,
+      28,
+      16,
+      28,
+      18,
+      14,
+      16,
+      18,
+      18,
+      22,
+      20,
+      20,
+      18,
+      12,
+      14,
+      10,
+    ]);
   }
 
   static void _outstandingSheet(
@@ -245,7 +305,9 @@ class ExcelExportService {
       'Type',
       'Phone',
       'Status',
-      'Outstanding (₹)',
+      'Net Outstanding (₹)',
+      'Receivable Outstanding (₹)',
+      'Payable Outstanding (₹)',
       'Total Sent (₹)',
       'Total Received (₹)',
       'Transactions',
@@ -264,13 +326,15 @@ class ExcelExportService {
         TextCellValue(entity.phone ?? ''),
         TextCellValue(ledger.status.shortLabel),
         DoubleCellValue(ledger.outstandingPaise / 100),
+        DoubleCellValue(ledger.recoverablePrincipalOutstandingPaise / 100),
+        DoubleCellValue(ledger.payableOutstandingPaise / 100),
         DoubleCellValue(ledger.totalSentPaise / 100),
         DoubleCellValue(ledger.totalReceivedPaise / 100),
         IntCellValue(ledger.transactionCount),
         TextCellValue(entity.isArchived ? 'Yes' : 'No'),
       ]);
       final rowIndex = sheet.maxRows - 1;
-      for (final column in [4, 5, 6]) {
+      for (final column in [4, 5, 6, 7, 8]) {
         sheet
             .cell(
               CellIndex.indexByColumnRow(
@@ -283,7 +347,7 @@ class ExcelExportService {
         );
       }
     }
-    _widths(sheet, [28, 12, 16, 14, 18, 16, 18, 14, 10]);
+    _widths(sheet, [28, 12, 16, 14, 18, 22, 20, 16, 18, 14, 10]);
   }
 
   static void _entitySheet(Excel excel, EntityLedger ledger) {
@@ -324,7 +388,15 @@ class ExcelExportService {
       DoubleCellValue(ledger.totalReceivedPaise / 100),
     ]);
     sheet.appendRow([
-      TextCellValue('Outstanding'),
+      TextCellValue('Receivable outstanding (lent, not yet repaid)'),
+      DoubleCellValue(ledger.recoverablePrincipalOutstandingPaise / 100),
+    ]);
+    sheet.appendRow([
+      TextCellValue('Payable outstanding (borrowed, still to repay)'),
+      DoubleCellValue(ledger.payableOutstandingPaise / 100),
+    ]);
+    sheet.appendRow([
+      TextCellValue('Net outstanding'),
       DoubleCellValue(ledger.outstandingPaise / 100),
     ]);
     sheet.appendRow([
@@ -354,12 +426,16 @@ class ExcelExportService {
             .fold<int>(0, (sum, t) => sum + t.amountPaise);
     var toGet = 0;
     var toGive = 0;
+    var receivablePrincipal = 0;
+    var payablePrincipal = 0;
     for (final ledger in ledgers) {
       if (ledger.outstandingPaise > 0) {
         toGet += ledger.outstandingPaise;
       } else {
         toGive += -ledger.outstandingPaise;
       }
+      receivablePrincipal += ledger.recoverablePrincipalOutstandingPaise;
+      payablePrincipal += ledger.payableOutstandingPaise;
     }
 
     final rows = <List<CellValue?>>[
@@ -388,6 +464,14 @@ class ExcelExportService {
         [TextCellValue('Entities'), IntCellValue(ledgers.length)],
         [TextCellValue('Total to get'), DoubleCellValue(toGet / 100)],
         [TextCellValue('Total to give'), DoubleCellValue(toGive / 100)],
+        [
+          TextCellValue('Receivables still to get back'),
+          DoubleCellValue(receivablePrincipal / 100),
+        ],
+        [
+          TextCellValue('Payables still to repay'),
+          DoubleCellValue(payablePrincipal / 100),
+        ],
         [
           TextCellValue('Net outstanding'),
           DoubleCellValue((toGet - toGive) / 100),

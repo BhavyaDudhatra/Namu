@@ -5,11 +5,11 @@ import '../../../shared/models/ledger_transaction.dart';
 import '../../../shared/models/overdue.dart';
 import '../../transactions/data/settlement_repository.dart';
 
-/// Builds allocation-aware recoverable exposure, overdue and aging data.
+/// Builds allocation-aware obligation exposure, overdue and aging data.
 ///
-/// Only recoverable SEND rows with a positive remaining amount are considered.
-/// Repayments come from [SettlementRepository.allocatedToRecoverable], so an
-/// unlinked RECEIVE never reduces a transaction's outstanding amount.
+/// Receivable exposures are recoverable SEND rows; payable exposures are
+/// repayable RECEIVE rows (borrowed money). Repayments come only from explicit
+/// settlement allocations, so unlinked money never reduces an obligation.
 class OverdueRepository {
   OverdueRepository(this._database, this._settlement);
 
@@ -17,15 +17,49 @@ class OverdueRepository {
   final SettlementRepository _settlement;
   final FinanceService _finance = FinanceService.instance;
 
-  Future<List<RecoverableExposure>> exposures({
+  /// Receivable exposures only (kept for backward-compatible callers/tests).
+  Future<List<RecoverableExposure>> exposures({int? entityId, DateTime? now}) =>
+      _load(
+        entityId: entityId,
+        now: now,
+        direction: ObligationDirection.receivable,
+      );
+
+  /// Payable exposures only: repayable receives still to be repaid.
+  Future<List<RecoverableExposure>> payableExposures({
+    int? entityId,
+    DateTime? now,
+  }) => _load(
+    entityId: entityId,
+    now: now,
+    direction: ObligationDirection.payable,
+  );
+
+  /// Both directions, oldest transaction first.
+  Future<List<RecoverableExposure>> allExposures({
+    int? entityId,
+    DateTime? now,
+  }) async {
+    final reference = AppDate.dateOnly(now ?? DateTime.now());
+    final receivables = await exposures(entityId: entityId, now: reference);
+    final payables = await payableExposures(entityId: entityId, now: reference);
+    final result = [...receivables, ...payables]
+      ..sort((a, b) {
+        final byDate = a.transactionDate.compareTo(b.transactionDate);
+        return byDate != 0 ? byDate : a.id.compareTo(b.id);
+      });
+    return result;
+  }
+
+  Future<List<RecoverableExposure>> _load({
+    required ObligationDirection direction,
     int? entityId,
     DateTime? now,
   }) async {
     final db = await _database.database;
-    final where = <String>[
-      "t.transaction_type = 'send'",
-      't.is_recoverable = 1',
-    ];
+    final where = direction == ObligationDirection.receivable
+        ? <String>["t.transaction_type = 'send'", 't.is_recoverable = 1']
+        : <String>["t.transaction_type = 'receive'", 't.is_repayable = 1'];
     final args = <Object?>[];
     if (entityId != null) {
       where.add('t.entity_id = ?');
@@ -43,8 +77,14 @@ class OverdueRepository {
     final result = <RecoverableExposure>[];
     for (final row in rows) {
       final tx = LedgerTransaction.fromJoinedMap(row);
-      if (!tx.isSend || !tx.isRecoverable) continue;
-      final allocated = await _settlement.allocatedToRecoverable(tx.id);
+      if (direction == ObligationDirection.receivable) {
+        if (!tx.isReceivablePrincipal) continue;
+      } else if (!tx.isPayablePrincipal) {
+        continue;
+      }
+      final allocated = direction == ObligationDirection.receivable
+          ? await _settlement.allocatedToRecoverable(tx.id)
+          : await _settlement.allocatedToPayable(tx.id);
       final outstanding = _finance.remainingPaise(
         originalPaise: tx.amountPaise,
         allocatedPaise: allocated,
@@ -83,6 +123,7 @@ class OverdueRepository {
             expectedReturnDate: tx.expectedReturnDate,
             now: reference,
           ),
+          direction: direction,
         ),
       );
     }
@@ -108,7 +149,7 @@ class OverdueRepository {
 
   Future<OverdueSummary> summary({int? entityId, DateTime? now}) async {
     final reference = AppDate.dateOnly(now ?? DateTime.now());
-    final items = await exposures(entityId: entityId, now: reference);
+    final items = await allExposures(entityId: entityId, now: reference);
     final limits = await _creditLimits(entityId: entityId);
     return _finance.overdueSummary(
       today: reference,
@@ -122,7 +163,7 @@ class OverdueRepository {
     DateTime? now,
   }) async {
     final reference = AppDate.dateOnly(now ?? DateTime.now());
-    final items = await exposures(entityId: filter.entityId, now: reference);
+    final items = await allExposures(entityId: filter.entityId, now: reference);
     final limits = await _creditLimits(entityId: filter.entityId);
     final summary = _finance.overdueSummary(
       today: reference,
@@ -147,6 +188,9 @@ class OverdueRepository {
     final to = filter.dateTo == null ? null : AppDate.dateOnly(filter.dateTo!);
 
     final filtered = items.where((item) {
+      if (filter.direction != null && item.direction != filter.direction) {
+        return false;
+      }
       if (filter.entityType != null && item.entityType != filter.entityType) {
         return false;
       }

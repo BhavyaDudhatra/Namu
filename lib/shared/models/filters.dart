@@ -2,6 +2,25 @@ import '../models/enums.dart';
 
 const Object _unset = Object();
 
+/// Explicit lending/borrowing obligation filter for transaction history.
+enum ObligationFilter {
+  all,
+  recoverable,
+  nonRecoverable,
+  repayable,
+  nonRepayable,
+}
+
+extension ObligationFilterX on ObligationFilter {
+  String get label => switch (this) {
+    ObligationFilter.all => 'All obligations',
+    ObligationFilter.recoverable => 'Recoverable sends',
+    ObligationFilter.nonRecoverable => 'Non-recoverable sends',
+    ObligationFilter.repayable => 'Repayable receives',
+    ObligationFilter.nonRepayable => 'Non-repayable receives',
+  };
+}
+
 enum TransactionSort { newest, oldest, highestAmount, lowestAmount }
 
 extension TransactionSortX on TransactionSort {
@@ -29,6 +48,7 @@ class TransactionFilter {
     this.minAmountPaise,
     this.maxAmountPaise,
     this.query = '',
+    this.obligation = ObligationFilter.all,
     this.sort = TransactionSort.newest,
   });
 
@@ -47,6 +67,7 @@ class TransactionFilter {
   final int? minAmountPaise;
   final int? maxAmountPaise;
   final String query;
+  final ObligationFilter obligation;
   final TransactionSort sort;
 
   int get activeCount {
@@ -64,6 +85,7 @@ class TransactionFilter {
     if (location != null && location!.trim().isNotEmpty) count++;
     if (minAmountPaise != null) count++;
     if (maxAmountPaise != null) count++;
+    if (obligation != ObligationFilter.all) count++;
     return count;
   }
 
@@ -83,6 +105,7 @@ class TransactionFilter {
     Object? minAmountPaise = _unset,
     Object? maxAmountPaise = _unset,
     String? query,
+    ObligationFilter? obligation,
     TransactionSort? sort,
   }) {
     return TransactionFilter(
@@ -117,6 +140,7 @@ class TransactionFilter {
           ? this.maxAmountPaise
           : maxAmountPaise as int?,
       query: query ?? this.query,
+      obligation: obligation ?? this.obligation,
       sort: sort ?? this.sort,
     );
   }

@@ -33,6 +33,7 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
   DateTime _nextDueDate = AppDate.dateOnly(DateTime.now());
   bool _autoCreate = false;
   bool _isRecoverable = true;
+  bool _isRepayable = false;
   int? _categoryId;
   final Set<int> _tagIds = {};
   bool _saving = false;
@@ -55,6 +56,7 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
       _description.text = e.description ?? '';
       _location.text = e.location ?? '';
       _isRecoverable = e.isRecoverable;
+      _isRepayable = e.isRepayable;
       _categoryId = e.categoryId;
       _tagIds.addAll(e.tagIds);
     }
@@ -196,10 +198,22 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
             if (_type == TransactionType.send)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Recoverable'),
-                subtitle: const Text('Count this send as money expected back.'),
+                title: const Text('Expect repayment?'),
+                subtitle: const Text(
+                  'Yes: count this send as money expected back.',
+                ),
                 value: _isRecoverable,
                 onChanged: (v) => setState(() => _isRecoverable = v),
+              ),
+            if (_type == TransactionType.receive)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Need to repay?'),
+                subtitle: const Text(
+                  'Yes: track this receive as borrowed money (payable).',
+                ),
+                value: _isRepayable,
+                onChanged: (v) => setState(() => _isRepayable = v),
               ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int?>(
@@ -297,6 +311,7 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _isRecoverable,
+          isRepayable: _isRepayable,
           categoryId: _categoryId,
           tagIds: _tagIds.toList(),
         );
@@ -317,6 +332,7 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _isRecoverable,
+          isRepayable: _isRepayable,
           categoryId: _categoryId,
           tagIds: _tagIds.toList(),
         );

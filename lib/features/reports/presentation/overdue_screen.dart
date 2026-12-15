@@ -91,7 +91,7 @@ class OverdueScreen extends ConsumerWidget {
                   ),
                 ],
                 SectionTitle(
-                  title: 'Recoverable transactions',
+                  title: 'Obligations',
                   subtitle:
                       '${report.transactions.length} '
                       '${report.transactions.length == 1 ? 'entry' : 'entries'} after filters',
@@ -99,7 +99,7 @@ class OverdueScreen extends ConsumerWidget {
                 _ExposureCard(
                   items: report.transactions,
                   emptyMessage: report.summary.exposures.isEmpty
-                      ? 'No recoverable send is currently outstanding.'
+                      ? 'No receivable or payable obligation is currently outstanding.'
                       : 'No transaction matches these filters.',
                 ),
                 if (report.summary.entities.isNotEmpty) ...[
@@ -144,26 +144,57 @@ class _SummaryGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return Column(
       children: [
-        Expanded(
-          child: _SummaryCard(
-            label: 'Total overdue',
-            value: Money.format(summary.totalOverduePaise),
-            caption: '${summary.overdueTransactionCount} transactions',
-            color: AppColors.danger,
-            icon: Icons.warning_amber_rounded,
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: _SummaryCard(
+                label: 'Total overdue',
+                value: Money.format(summary.totalOverduePaise),
+                caption: '${summary.overdueTransactionCount} transactions',
+                color: AppColors.danger,
+                icon: Icons.warning_amber_rounded,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _SummaryCard(
+                label: 'Receivable',
+                value: Money.format(summary.totalRecoverableOutstandingPaise),
+                caption:
+                    '${summary.receivableOverdueEntityCount} entities overdue',
+                color: AppColors.emerald,
+                icon: Icons.account_balance_wallet_outlined,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _SummaryCard(
-            label: 'Recoverable',
-            value: Money.format(summary.totalRecoverableOutstandingPaise),
-            caption: '${summary.overdueEntityCount} entities overdue',
-            color: AppColors.emerald,
-            icon: Icons.account_balance_wallet_outlined,
-          ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _SummaryCard(
+                label: 'Payable overdue',
+                value: Money.format(summary.payableOverduePaise),
+                caption:
+                    '${summary.payableOverdueTransactionCount} transactions',
+                color: AppColors.danger,
+                icon: Icons.warning_amber_rounded,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _SummaryCard(
+                label: 'Payable',
+                value: Money.format(summary.totalPayableOutstandingPaise),
+                caption:
+                    '${summary.payableOverdueEntityCount} entities overdue',
+                color: AppColors.gold,
+                icon: Icons.account_balance_outlined,
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -376,7 +407,9 @@ class _ExposureTile extends StatelessWidget {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => TransactionFormScreen(
-          initialType: TransactionType.receive,
+          initialType: item.isPayable
+              ? TransactionType.send
+              : TransactionType.receive,
           initialEntityId: item.entityId,
         ),
       ),
@@ -407,7 +440,8 @@ class _ExposureTile extends StatelessWidget {
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 3),
         child: Text(
-          '${item.dueLabel} · ${item.agingBucket.shortLabel}',
+          '${item.direction.label} · ${item.dueLabel} · '
+          '${item.agingBucket.shortLabel}',
           style: Theme.of(context).textTheme.labelSmall
               ?.copyWith(color: overdue ? color : AppColors.muted(context)),
         ),
@@ -434,8 +468,15 @@ class _ExposureTile extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           IconButton(
-            tooltip: 'Record repayment',
-            icon: const Icon(Icons.south_west_rounded, size: 19),
+            tooltip: item.isPayable
+                ? 'Record repayment sent'
+                : 'Record repayment received',
+            icon: Icon(
+              item.isPayable
+                  ? Icons.north_east_rounded
+                  : Icons.south_west_rounded,
+              size: 19,
+            ),
             color: AppColors.positive(context),
             onPressed: () => _openRepayment(context),
           ),
@@ -540,6 +581,7 @@ class _OverdueFilterSheetState extends ConsumerState<OverdueFilterSheet> {
   late DateTime? _from;
   late DateTime? _to;
   late int? _entityId;
+  ObligationDirection? _direction;
   late final TextEditingController _min;
   late final TextEditingController _max;
 
@@ -550,6 +592,7 @@ class _OverdueFilterSheetState extends ConsumerState<OverdueFilterSheet> {
     _from = filter.dateFrom;
     _to = filter.dateTo;
     _entityId = filter.entityId;
+    _direction = filter.direction;
     _min = TextEditingController(
       text: filter.minOutstandingPaise == null
           ? ''
@@ -604,6 +647,7 @@ class _OverdueFilterSheetState extends ConsumerState<OverdueFilterSheet> {
             dateTo: _to,
             minOutstandingPaise: _parse(_min.text),
             maxOutstandingPaise: _parse(_max.text),
+            direction: _direction,
           ),
         );
     Navigator.of(context).pop();
@@ -627,7 +671,7 @@ class _OverdueFilterSheetState extends ConsumerState<OverdueFilterSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Filter recoverable entries',
+                'Filter obligation entries',
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 6),
@@ -637,6 +681,23 @@ class _OverdueFilterSheetState extends ConsumerState<OverdueFilterSheet> {
                     ?.copyWith(color: AppColors.muted(context)),
               ),
               const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('All obligations'),
+                    selected: _direction == null,
+                    onSelected: (_) => setState(() => _direction = null),
+                  ),
+                  for (final direction in ObligationDirection.values)
+                    ChoiceChip(
+                      label: Text(direction.label),
+                      selected: _direction == direction,
+                      onSelected: (_) => setState(() => _direction = direction),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.date_range_rounded),

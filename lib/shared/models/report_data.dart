@@ -60,10 +60,15 @@ class DashboardData {
     required this.paymentModes,
     required this.pendingReminders,
     this.totalRecoverableOutstandingPaise = 0,
+    this.totalPayableOutstandingPaise = 0,
     this.totalOverduePaise = 0,
+    this.totalPayableOverduePaise = 0,
     this.overdueTransactionCount = 0,
+    this.payableOverdueTransactionCount = 0,
     this.overdueEntityCount = 0,
+    this.payableOverdueEntityCount = 0,
     this.upcomingDuePaise = 0,
+    this.payableUpcomingDuePaise = 0,
     this.overdueSummary,
   });
 
@@ -80,12 +85,19 @@ class DashboardData {
   final List<PaymentModeAmount> paymentModes;
   final int pendingReminders;
 
-  /// Allocation-aware recoverable figures for the Home overdue section.
+  /// Allocation-aware receivable figures for the Home overdue section.
+  /// `totalOverduePaise`, counts and `upcomingDuePaise` remain receivable-only
+  /// for backward compatibility; payable equivalents are named explicitly.
   final int totalRecoverableOutstandingPaise;
+  final int totalPayableOutstandingPaise;
   final int totalOverduePaise;
+  final int totalPayableOverduePaise;
   final int overdueTransactionCount;
+  final int payableOverdueTransactionCount;
   final int overdueEntityCount;
+  final int payableOverdueEntityCount;
   final int upcomingDuePaise;
+  final int payableUpcomingDuePaise;
   final OverdueSummary? overdueSummary;
 
   int get netOutstandingPaise => totalToGetPaise - totalToGivePaise;
@@ -226,22 +238,34 @@ class ReportData {
       : transactions.fold<int>(0, (sum, t) => sum + t.amountPaise) /
             transactions.length;
 
+  /// Entities with lent money still to get back (allocation-aware principal).
   List<EntityLedger> get receivables =>
-      entityLedgers.where((e) => e.outstandingPaise > 0).toList()
-        ..sort((a, b) => b.outstandingPaise.compareTo(a.outstandingPaise));
+      entityLedgers
+          .where((e) => e.recoverablePrincipalOutstandingPaise > 0)
+          .toList()
+        ..sort(
+          (a, b) => b.recoverablePrincipalOutstandingPaise.compareTo(
+            a.recoverablePrincipalOutstandingPaise,
+          ),
+        );
 
+  /// Entities with borrowed money still to repay (allocation-aware principal).
   List<EntityLedger> get payables =>
-      entityLedgers.where((e) => e.outstandingPaise < 0).toList()
-        ..sort((a, b) => a.outstandingPaise.compareTo(b.outstandingPaise));
+      entityLedgers.where((e) => e.payableOutstandingPaise > 0).toList()..sort(
+        (a, b) =>
+            b.payableOutstandingPaise.compareTo(a.payableOutstandingPaise),
+      );
 
   List<EntityLedger> get settled =>
       entityLedgers.where((e) => e.outstandingPaise == 0).toList();
 
-  int get totalReceivablesPaise =>
-      receivables.fold(0, (sum, e) => sum + e.outstandingPaise);
+  int get totalReceivablesPaise => receivables.fold<int>(
+    0,
+    (sum, e) => sum + e.recoverablePrincipalOutstandingPaise,
+  );
 
   int get totalPayablesPaise =>
-      payables.fold(0, (sum, e) => sum - e.outstandingPaise);
+      payables.fold<int>(0, (sum, e) => sum + e.payableOutstandingPaise);
 
   EntityPeriodStats? get topEntity {
     if (entityStats.isEmpty) return null;

@@ -207,12 +207,20 @@ class EntityRepository {
           THEN t.amount_paise ELSE 0 END), 0) AS recoverable_sent_paise,
         COALESCE(SUM(CASE WHEN t.transaction_type = 'receive'
           THEN t.amount_paise ELSE 0 END), 0) AS total_received_paise,
+        COALESCE(SUM(CASE WHEN t.transaction_type = 'receive' AND t.is_repayable = 1
+          THEN t.amount_paise ELSE 0 END), 0) AS repayable_received_paise,
         COALESCE((
           SELECT SUM(a.allocated_amount_paise)
           FROM receivable_allocations a
           JOIN transactions rt ON rt.id = a.recoverable_transaction_id
           WHERE rt.entity_id = e.id
         ), 0) AS allocated_repaid_paise,
+        COALESCE((
+          SELECT SUM(a.allocated_amount_paise)
+          FROM payable_allocations a
+          JOIN transactions pt ON pt.id = a.payable_transaction_id
+          WHERE pt.entity_id = e.id
+        ), 0) AS allocated_payable_repaid_paise,
         COUNT(t.id) AS transaction_count,
         MAX(t.transaction_date) AS last_transaction_date
       FROM entities e
@@ -235,6 +243,10 @@ class EntityRepository {
       totalReceivedPaise: (row['total_received_paise'] as num?)?.toInt() ?? 0,
       allocatedRepaymentPaise:
           (row['allocated_repaid_paise'] as num?)?.toInt() ?? 0,
+      repayableReceivedPaise:
+          (row['repayable_received_paise'] as num?)?.toInt() ?? 0,
+      allocatedPayableRepaymentPaise:
+          (row['allocated_payable_repaid_paise'] as num?)?.toInt() ?? 0,
       transactionCount: (row['transaction_count'] as num?)?.toInt() ?? 0,
       lastTransactionDate: (lastDate == null || lastDate.isEmpty)
           ? null

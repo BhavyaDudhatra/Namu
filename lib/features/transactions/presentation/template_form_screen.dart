@@ -40,6 +40,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
   String _paymentModeKey = PaymentMode.cash.name;
   TimeOfDay _time = const TimeOfDay(hour: 9, minute: 0);
   bool _isRecoverable = true;
+  bool _isRepayable = false;
   int? _categoryId;
   final Set<int> _tagIds = {};
   DateTime? _dueDate;
@@ -59,6 +60,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
       _paymentModeKey = existing.paymentModeKey;
       _time = _timeOfDayFromIso(existing.transactionTime) ?? _time;
       _isRecoverable = existing.isRecoverable;
+      _isRepayable = existing.isRepayable;
       _dueDate = existing.dueDate;
       _expectedReturnDate = existing.expectedReturnDate;
       _categoryId = existing.categoryId;
@@ -73,6 +75,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
       _paymentModeKey = draft.paymentModeKey;
       _time = _timeOfDayFromIso(draft.time) ?? _time;
       _isRecoverable = draft.isRecoverable;
+      _isRepayable = draft.isRepayable;
       _dueDate = draft.dueDate;
       _expectedReturnDate = draft.expectedReturnDate;
       _categoryId = draft.categoryId;
@@ -150,6 +153,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
               onChanged: (value) => setState(() {
                 _type = value ?? _type;
                 if (_type == TransactionType.receive) _isRecoverable = true;
+                if (_type == TransactionType.send) _isRepayable = false;
               }),
             ),
             const SizedBox(height: 12),
@@ -200,15 +204,28 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Recoverable'),
+                title: const Text('Expect repayment?'),
                 subtitle: const Text(
-                  'Money expected back from this person or business.',
+                  'Yes: money expected back. No: gift/expense.',
                 ),
                 value: _isRecoverable,
                 onChanged: (value) => setState(() => _isRecoverable = value),
               ),
             ],
-            if (_type == TransactionType.send && _isRecoverable) ...[
+            if (_type == TransactionType.receive) ...[
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Need to repay?'),
+                subtitle: const Text(
+                  'Yes: borrowed money tracked as payable. No: ordinary income.',
+                ),
+                value: _isRepayable,
+                onChanged: (value) => setState(() => _isRepayable = value),
+              ),
+            ],
+            if ((_type == TransactionType.send && _isRecoverable) ||
+                (_type == TransactionType.receive && _isRepayable)) ...[
               _OptionalDateField(
                 label: 'Default due date (optional)',
                 value: _dueDate,
@@ -339,6 +356,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _isRecoverable,
+          isRepayable: _isRepayable,
           dueDate: _dueDate,
           expectedReturnDate: _expectedReturnDate,
           categoryId: _categoryId,
@@ -356,6 +374,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _isRecoverable,
+          isRepayable: _isRepayable,
           dueDate: _dueDate,
           expectedReturnDate: _expectedReturnDate,
           categoryId: _categoryId,

@@ -162,6 +162,8 @@ class EntityLedger {
     required this.totalReceivedPaise,
     required this.transactionCount,
     this.allocatedRepaymentPaise = 0,
+    this.repayableReceivedPaise = 0,
+    this.allocatedPayableRepaymentPaise = 0,
     this.lastTransactionDate,
   });
 
@@ -178,6 +180,12 @@ class EntityLedger {
   /// Receives explicitly linked to a recoverable send. A receive is never
   /// silently treated as a repayment.
   final int allocatedRepaymentPaise;
+
+  /// Receives explicitly marked as borrowed money that must be repaid.
+  final int repayableReceivedPaise;
+
+  /// Sends explicitly linked as repayments of borrowed money.
+  final int allocatedPayableRepaymentPaise;
   final DateTime? lastTransactionDate;
 
   int get nonRecoverableSentPaise =>
@@ -188,12 +196,14 @@ class EntityLedger {
 
   /// Positive = user has to get. Negative = user has to give.
   ///
-  /// Formula: opening (signed) + recoverable sends - all receives.
-  /// Non-recoverable sent amounts (gifts/expenses) are intentionally excluded.
+  /// Formula: opening (signed) + recoverable sends - all receives + linked
+  /// payable repayments. Non-recoverable sent amounts (gifts/expenses) are
+  /// intentionally excluded unless explicitly linked as a repayment.
   int get outstandingPaise => FinanceService.instance.netBalancePaise(
     signedOpeningBalancePaise: entity.signedOpeningBalancePaise,
     recoverableSentPaise: recoverableSentPaise,
     totalReceivedPaise: totalReceivedPaise,
+    allocatedPayableRepaymentPaise: allocatedPayableRepaymentPaise,
   );
 
   /// Alias used by settlement/report screens: this is the entity's net money
@@ -217,11 +227,51 @@ class EntityLedger {
         creditLimitPaise: entity.creditLimitPaise,
       );
 
-  /// Received money that has not been linked to a recoverable send.
+  /// Receivable principal still owed back, excluding opening balance.
+  int get recoverablePrincipalOutstandingPaise =>
+      FinanceService.instance.recoverablePrincipalOutstandingPaise(
+        recoverableSentPaise: recoverableSentPaise,
+        allocatedRepaymentPaise: allocatedRepaymentPaise,
+      );
+
+  /// Borrowed principal still to repay. Non-repayable receives never count.
+  int get payableOutstandingPaise =>
+      FinanceService.instance.payableOutstandingPaise(
+        repayableReceivedPaise: repayableReceivedPaise,
+        allocatedPayableRepaymentPaise: allocatedPayableRepaymentPaise,
+      );
+
+  int get nonRepayableReceivedPaise =>
+      FinanceService.instance.nonRepayableReceivedPaise(
+        totalReceivedPaise: totalReceivedPaise,
+        repayableReceivedPaise: repayableReceivedPaise,
+      );
+
+  /// Non-recoverable sent money still available to repay borrowed money.
+  int get unallocatedRepaymentSentPaise =>
+      FinanceService.instance.unallocatedRepaymentSentPaise(
+        totalSentPaise: totalSentPaise,
+        recoverableSentPaise: recoverableSentPaise,
+        allocatedPayableRepaymentPaise: allocatedPayableRepaymentPaise,
+      );
+
+  /// Signed explicit obligation position (opening included). Positive means
+  /// still to get back; negative means still to repay.
+  int get netObligationPaise => FinanceService.instance.netObligationPaise(
+    signedOpeningBalancePaise: entity.signedOpeningBalancePaise,
+    recoverableSentPaise: recoverableSentPaise,
+    allocatedRepaymentPaise: allocatedRepaymentPaise,
+    repayableReceivedPaise: repayableReceivedPaise,
+    allocatedPayableRepaymentPaise: allocatedPayableRepaymentPaise,
+  );
+
+  /// Ordinary received money that has not been linked to a recoverable send.
+  /// Borrowed (repayable) receives are tracked as payables, not left here.
   int get unallocatedReceivedPaise =>
       FinanceService.instance.unallocatedReceivedPaise(
         totalReceivedPaise: totalReceivedPaise,
         allocatedRepaymentPaise: allocatedRepaymentPaise,
+        repayableReceivedPaise: repayableReceivedPaise,
       );
 
   int get outstandingToGetPaise => outstandingPaise > 0 ? outstandingPaise : 0;

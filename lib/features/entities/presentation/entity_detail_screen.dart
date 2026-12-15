@@ -560,6 +560,8 @@ class _EntityHero extends StatelessWidget {
                 Text(
                   'Recoverable due: '
                   '${Money.format(ledger.recoverableOutstandingPaise.abs())}'
+                  '  •  Payable due: '
+                  '${Money.format(ledger.payableOutstandingPaise)}'
                   '  •  Unlinked receipts: '
                   '${Money.format(ledger.unallocatedReceivedPaise)}'
                   '  •  Gifts/expenses: '
@@ -758,6 +760,17 @@ class _RecoverySection extends ConsumerWidget {
     );
   }
 
+  void _openRepaymentSent(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TransactionFormScreen(
+          initialType: TransactionType.send,
+          initialEntityId: entity.id,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(entityOverdueProvider(entityId));
@@ -778,16 +791,26 @@ class _RecoverySection extends ConsumerWidget {
               compact: true,
               icon: Icons.check_circle_outline_rounded,
               title: 'Nothing outstanding',
-              message: 'No recoverable send is waiting to be returned.',
+              message: 'No lending or borrowing is currently outstanding.',
             ),
           );
         }
         final limit = overdue.creditLimitStatus;
-        final originalPaise = overdue.exposures.fold<int>(
+        final receivableItems = overdue.receivableExposures;
+        final payableItems = overdue.payableExposures;
+        final originalPaise = receivableItems.fold<int>(
           0,
           (sum, item) => sum + item.originalPaise,
         );
-        final repaidPaise = overdue.exposures.fold<int>(
+        final repaidPaise = receivableItems.fold<int>(
+          0,
+          (sum, item) => sum + item.allocatedPaise,
+        );
+        final payableOriginalPaise = payableItems.fold<int>(
+          0,
+          (sum, item) => sum + item.originalPaise,
+        );
+        final payableRepaidPaise = payableItems.fold<int>(
           0,
           (sum, item) => sum + item.allocatedPaise,
         );
@@ -855,11 +878,30 @@ class _RecoverySection extends ConsumerWidget {
                     valueColor: AppColors.positive(context),
                   ),
                   DetailRow(
-                    label: 'Remaining outstanding',
+                    label: 'Remaining receivable',
                     icon: Icons.account_balance_wallet_outlined,
-                    value: Money.format(overdue.outstandingPaise),
+                    value: Money.format(overdue.receivableOutstandingPaise),
                     valueColor: AppColors.positive(context),
                   ),
+                  if (payableItems.isNotEmpty) ...[
+                    DetailRow(
+                      label: 'Original borrowed',
+                      icon: Icons.account_balance_outlined,
+                      value: Money.format(payableOriginalPaise),
+                    ),
+                    DetailRow(
+                      label: 'Borrowing repaid',
+                      icon: Icons.north_east_rounded,
+                      value: Money.format(payableRepaidPaise),
+                      valueColor: AppColors.positive(context),
+                    ),
+                    DetailRow(
+                      label: 'Remaining payable',
+                      icon: Icons.schedule_rounded,
+                      value: Money.format(overdue.payableOutstandingPaise),
+                      valueColor: AppColors.negative(context),
+                    ),
+                  ],
                   DetailRow(
                     label: 'Overdue',
                     icon: Icons.warning_amber_rounded,
@@ -947,13 +989,26 @@ class _RecoverySection extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => _openRepayment(context),
-                icon: const Icon(Icons.south_west_rounded, size: 18),
-                label: const Text('Record repayment'),
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openRepayment(context),
+                    icon: const Icon(Icons.south_west_rounded, size: 18),
+                    label: const Text('Repayment received'),
+                  ),
+                ),
+                if (payableItems.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _openRepaymentSent(context),
+                      icon: const Icon(Icons.north_east_rounded, size: 18),
+                      label: const Text('Repayment sent'),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         );
@@ -987,8 +1042,9 @@ class _ExposureRow extends StatelessWidget {
       ),
       subtitle: Text(
         exposure.effectiveDueDate == null
-            ? 'No due date'
-            : 'Due ${AppDate.displayDate(exposure.effectiveDueDate!)} · '
+            ? '${exposure.direction.shortLabel} · No due date'
+            : '${exposure.direction.shortLabel} · '
+                  'Due ${AppDate.displayDate(exposure.effectiveDueDate!)} · '
                   '${exposure.dueLabel}',
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: exposure.isOverdue ? color : AppColors.muted(context),

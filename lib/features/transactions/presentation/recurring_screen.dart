@@ -227,6 +227,11 @@ class RecurringDetailScreen extends ConsumerWidget {
                     Text(
                       'Payment mode: ${paymentModeLabelFromKey(theRule.paymentModeKey)}',
                     ),
+                    Text(
+                      theRule.type == TransactionType.send
+                          ? 'Expect repayment: ${theRule.isRecoverable ? 'Yes' : 'No'}'
+                          : 'Need to repay: ${theRule.isRepayable ? 'Yes' : 'No'}',
+                    ),
                     if ((theRule.description ?? '').isNotEmpty)
                       Text('Notes: ${theRule.description}'),
                     const SizedBox(height: 12),

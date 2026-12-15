@@ -87,10 +87,16 @@ class DashboardRepository {
       pendingReminders: pendingReminders,
       totalRecoverableOutstandingPaise:
           overdue?.totalRecoverableOutstandingPaise ?? 0,
-      totalOverduePaise: overdue?.totalOverduePaise ?? 0,
-      overdueTransactionCount: overdue?.overdueTransactionCount ?? 0,
-      overdueEntityCount: overdue?.overdueEntityCount ?? 0,
-      upcomingDuePaise: overdue?.upcomingDuePaise ?? 0,
+      totalPayableOutstandingPaise: overdue?.totalPayableOutstandingPaise ?? 0,
+      totalOverduePaise: overdue?.receivableOverduePaise ?? 0,
+      totalPayableOverduePaise: overdue?.payableOverduePaise ?? 0,
+      overdueTransactionCount: overdue?.receivableOverdueTransactionCount ?? 0,
+      payableOverdueTransactionCount:
+          overdue?.payableOverdueTransactionCount ?? 0,
+      overdueEntityCount: overdue?.receivableOverdueEntityCount ?? 0,
+      payableOverdueEntityCount: overdue?.payableOverdueEntityCount ?? 0,
+      upcomingDuePaise: overdue?.receivableUpcomingDuePaise ?? 0,
+      payableUpcomingDuePaise: overdue?.payableUpcomingDuePaise ?? 0,
       overdueSummary: overdue,
     );
   }

@@ -63,6 +63,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   /// When sending: will this money be returned? If false, it won't affect balance.
   bool _expectReturn = true;
 
+  /// When receiving: is this borrowed money that must be repaid?
+  bool _needToRepay = false;
+
   DateTime? _dueDate;
   DateTime? _expectedReturnDate;
 
@@ -72,6 +75,10 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   List<String> _tagNames = [];
 
   bool get _isEditing => widget.transactionId != null;
+
+  bool get _isObligationPrincipal =>
+      (_type == TransactionType.send && _expectReturn) ||
+      (_type == TransactionType.receive && _needToRepay);
 
   @override
   void initState() {
@@ -102,6 +109,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           _attachments = [...transaction.attachments];
           _entityId = transaction.entityId;
           _expectReturn = transaction.isRecoverable;
+          _needToRepay = transaction.isRepayable;
           _dueDate = transaction.dueDate;
           _expectedReturnDate = transaction.expectedReturnDate;
           _selected = await ref.read(
@@ -139,6 +147,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       _description.text = draft.description ?? '';
       _location.text = draft.location ?? '';
       _expectReturn = draft.type == TransactionType.send && draft.isRecoverable;
+      _needToRepay = draft.type == TransactionType.receive && draft.isRepayable;
       _dueDate = draft.dueDate;
       _expectedReturnDate = draft.expectedReturnDate;
       _categoryId = draft.categoryId;
@@ -423,7 +432,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       initialDate: initial,
       firstDate: DateTime(2000),
       lastDate: DateTime(2100),
-      helpText: isExpected ? 'Expected return date' : 'Due date',
+      helpText: isExpected
+          ? (_type == TransactionType.receive
+                ? 'Expected repayment date'
+                : 'Expected return date')
+          : 'Due date',
     );
     if (picked == null) return;
     setState(() {
@@ -631,8 +644,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _expectReturn,
-          dueDate: _expectReturn ? _dueDate : null,
-          expectedReturnDate: _expectReturn ? _expectedReturnDate : null,
+          isRepayable: _needToRepay,
+          dueDate: _isObligationPrincipal ? _dueDate : null,
+          expectedReturnDate: _isObligationPrincipal
+              ? _expectedReturnDate
+              : null,
           categoryId: _categoryId,
           tagIds: _tagIds,
           attachments: attachments,
@@ -648,8 +664,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _expectReturn,
-          dueDate: _expectReturn ? _dueDate : null,
-          expectedReturnDate: _expectReturn ? _expectedReturnDate : null,
+          isRepayable: _needToRepay,
+          dueDate: _isObligationPrincipal ? _dueDate : null,
+          expectedReturnDate: _isObligationPrincipal
+              ? _expectedReturnDate
+              : null,
           categoryId: _categoryId,
           tagIds: _tagIds,
           attachments: attachments,
@@ -714,6 +733,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 onSelectionChanged: (selection) => setState(() {
                   _type = selection.first;
                   if (_type == TransactionType.receive) _expectReturn = true;
+                  if (_type == TransactionType.send) _needToRepay = false;
                 }),
                 style: ButtonStyle(
                   shape: WidgetStatePropertyAll(
@@ -735,13 +755,13 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                   value: _expectReturn,
                   onChanged: (value) => setState(() => _expectReturn = value),
                   title: const Text(
-                    'Will you get this money back?',
+                    'Expect repayment?',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
                     _expectReturn
-                        ? 'Yes - counted as "to get" from this entity.'
-                        : 'No - gift/expense. It will NOT affect the balance.',
+                        ? 'Yes — recoverable. Counted as money to get back.'
+                        : 'No — non-recoverable gift/expense. It will not be counted as receivable.',
                     style: TextStyle(
                       color: AppColors.muted(context),
                       fontSize: 12.5,
@@ -770,6 +790,62 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                         child: _PickerTile(
                           icon: Icons.event_available_outlined,
                           label: 'Expected return',
+                          value: _expectedReturnDate == null
+                              ? 'Not set'
+                              : AppDate.displayDate(_expectedReturnDate!),
+                          onTap: () => _pickDueDate(isExpected: true),
+                          onClear: _expectedReturnDate == null
+                              ? null
+                              : () =>
+                                    setState(() => _expectedReturnDate = null),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+              if (_type == TransactionType.receive) ...[
+                const SizedBox(height: 10),
+                SwitchListTile.adaptive(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  value: _needToRepay,
+                  onChanged: (value) => setState(() => _needToRepay = value),
+                  title: const Text(
+                    'Need to repay?',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    _needToRepay
+                        ? 'Yes — repayable borrowed money. Tracked as a payable until you repay it.'
+                        : 'No — non-repayable ordinary money received. It is not shown as money owed.',
+                    style: TextStyle(
+                      color: AppColors.muted(context),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+                if (_needToRepay) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PickerTile(
+                          icon: Icons.event_outlined,
+                          label: 'Due date (optional)',
+                          value: _dueDate == null
+                              ? 'Not set'
+                              : AppDate.displayDate(_dueDate!),
+                          onTap: () => _pickDueDate(isExpected: false),
+                          onClear: _dueDate == null
+                              ? null
+                              : () => setState(() => _dueDate = null),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _PickerTile(
+                          icon: Icons.event_available_outlined,
+                          label: 'Expected repayment',
                           value: _expectedReturnDate == null
                               ? 'Not set'
                               : AppDate.displayDate(_expectedReturnDate!),

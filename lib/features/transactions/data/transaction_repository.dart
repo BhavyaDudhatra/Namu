@@ -38,6 +38,7 @@ class TransactionRepository {
     String? description,
     String? location,
     bool isRecoverable = true,
+    bool isRepayable = false,
     DateTime? dueDate,
     DateTime? expectedReturnDate,
     int? categoryId,
@@ -49,8 +50,11 @@ class TransactionRepository {
     }
     final db = await _database.database;
     final now = DateTime.now().toUtc().toIso8601String();
-    // "Recoverable" only applies to money sent; received money always counts.
+    // "Recoverable" only applies to money sent; "repayable" only to receives.
     final recoverable = type == TransactionType.send ? isRecoverable : true;
+    final repayable = type == TransactionType.receive && isRepayable;
+    final obligation =
+        (type == TransactionType.send && recoverable) || repayable;
     final modeKey = normalizePaymentModeKey(
       paymentModeKey ?? paymentMode?.name ?? PaymentMode.other.name,
     );
@@ -65,8 +69,11 @@ class TransactionRepository {
         'description': _emptyToNull(description),
         'location': _emptyToNull(location),
         'is_recoverable': recoverable ? 1 : 0,
-        'due_date': dueDate == null ? null : AppDate.isoDate(dueDate),
-        'expected_return_date': expectedReturnDate == null
+        'is_repayable': repayable ? 1 : 0,
+        'due_date': !obligation || dueDate == null
+            ? null
+            : AppDate.isoDate(dueDate),
+        'expected_return_date': !obligation || expectedReturnDate == null
             ? null
             : AppDate.isoDate(expectedReturnDate),
         'category_id': categoryId,
@@ -107,6 +114,7 @@ class TransactionRepository {
     String? description,
     String? location,
     bool isRecoverable = true,
+    bool isRepayable = false,
     DateTime? dueDate,
     DateTime? expectedReturnDate,
     int? categoryId,
@@ -119,6 +127,9 @@ class TransactionRepository {
     final db = await _database.database;
     final now = DateTime.now().toUtc().toIso8601String();
     final recoverable = type == TransactionType.send ? isRecoverable : true;
+    final repayable = type == TransactionType.receive && isRepayable;
+    final obligation =
+        (type == TransactionType.send && recoverable) || repayable;
     final modeKey = normalizePaymentModeKey(
       paymentModeKey ?? paymentMode?.name ?? PaymentMode.other.name,
     );
@@ -135,8 +146,11 @@ class TransactionRepository {
           'description': _emptyToNull(description),
           'location': _emptyToNull(location),
           'is_recoverable': recoverable ? 1 : 0,
-          'due_date': dueDate == null ? null : AppDate.isoDate(dueDate),
-          'expected_return_date': expectedReturnDate == null
+          'is_repayable': repayable ? 1 : 0,
+          'due_date': !obligation || dueDate == null
+              ? null
+              : AppDate.isoDate(dueDate),
+          'expected_return_date': !obligation || expectedReturnDate == null
               ? null
               : AppDate.isoDate(expectedReturnDate),
           'category_id': categoryId,
@@ -271,6 +285,18 @@ class TransactionRepository {
       );
       args.add(filter.tagId);
     }
+    switch (filter.obligation) {
+      case ObligationFilter.all:
+        break;
+      case ObligationFilter.recoverable:
+        where.add("t.transaction_type = 'send' AND t.is_recoverable = 1");
+      case ObligationFilter.nonRecoverable:
+        where.add("t.transaction_type = 'send' AND t.is_recoverable = 0");
+      case ObligationFilter.repayable:
+        where.add("t.transaction_type = 'receive' AND t.is_repayable = 1");
+      case ObligationFilter.nonRepayable:
+        where.add("t.transaction_type = 'receive' AND t.is_repayable = 0");
+    }
     if (filter.dateFrom != null) {
       where.add('t.transaction_date >= ?');
       args.add(AppDate.isoDate(filter.dateFrom!));
@@ -299,12 +325,21 @@ class TransactionRepository {
         'OR t.description LIKE ? COLLATE NOCASE '
         'OR t.location LIKE ? COLLATE NOCASE '
         'OR c.name LIKE ? COLLATE NOCASE '
+        'OR (CASE '
+        "WHEN t.transaction_type = 'send' AND t.is_recoverable = 1 "
+        "THEN 'Recoverable expect repayment' "
+        "WHEN t.transaction_type = 'send' "
+        "THEN 'Non-recoverable gift expense' "
+        "WHEN t.is_repayable = 1 "
+        "THEN 'Repayable need to repay borrowed payable' "
+        "ELSE 'Non-repayable ordinary received' END) "
+        'LIKE ? COLLATE NOCASE '
         'OR EXISTS (SELECT 1 FROM transaction_tags tt '
         'JOIN tags tg ON tg.id = tt.tag_id '
         'WHERE tt.transaction_id = t.id AND tg.name LIKE ? COLLATE NOCASE))',
       );
       final like = '%$search%';
-      args.addAll([like, like, like, like, like]);
+      args.addAll([like, like, like, like, like, like]);
     }
 
     final whereSql = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';

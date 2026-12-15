@@ -22,6 +22,7 @@ class LedgerTransaction {
     this.description,
     this.location,
     this.isRecoverable = true,
+    this.isRepayable = false,
     this.dueDate,
     this.expectedReturnDate,
     this.categoryId,
@@ -56,7 +57,12 @@ class LedgerTransaction {
   /// For "receive" this is always true (does not apply).
   final bool isRecoverable;
 
-  /// Optional due date for recoverable money you expect back.
+  /// For "receive": whether this borrowed money must be repaid. For "send"
+  /// this is always false (does not apply).
+  final bool isRepayable;
+
+  /// Optional due date for recoverable money you expect back, or for borrowed
+  /// money you need to repay.
   final DateTime? dueDate;
 
   /// Optional expected return/promise date.
@@ -72,6 +78,35 @@ class LedgerTransaction {
   final List<TransactionAttachment> attachments;
 
   bool get isSend => type == TransactionType.send;
+
+  /// A send is a receivable principal only when repayment is expected.
+  bool get isReceivablePrincipal => isSend && isRecoverable;
+
+  /// A receive is a payable principal only when it was borrowed.
+  bool get isPayablePrincipal => !isSend && isRepayable;
+
+  /// Either side of an explicit lending/borrowing obligation.
+  bool get isObligationPrincipal => isReceivablePrincipal || isPayablePrincipal;
+
+  /// Short user-facing obligation label used in lists, exports and filters.
+  String get obligationLabel {
+    if (isSend) {
+      return isRecoverable ? 'Recoverable' : 'Non-recoverable';
+    }
+    return isRepayable ? 'Repayable' : 'Non-repayable';
+  }
+
+  /// Longer explanation shown on transaction detail.
+  String get obligationDescription {
+    if (isSend) {
+      return isRecoverable
+          ? 'Expect repayment — counted as money to get back'
+          : 'No repayment expected — gift/expense';
+    }
+    return isRepayable
+        ? 'Need to repay — borrowed money still owed'
+        : 'No repayment needed — ordinary money received';
+  }
 
   /// Cash-flow sign: sending money leaves the wallet, receiving adds to it.
   int get cashflowPaise => isSend ? -amountPaise : amountPaise;
@@ -125,6 +160,7 @@ class LedgerTransaction {
       description: description,
       location: location,
       isRecoverable: isRecoverable,
+      isRepayable: isRepayable,
       dueDate: dueDate,
       expectedReturnDate: expectedReturnDate,
       categoryId: categoryId,
@@ -157,6 +193,8 @@ class LedgerTransaction {
       description: map['description'] as String?,
       location: map['location'] as String?,
       isRecoverable: ((map['is_recoverable'] as num?)?.toInt() ?? 1) == 1,
+      // Older rows/backups have no column value; never infer a loan.
+      isRepayable: ((map['is_repayable'] as num?)?.toInt() ?? 0) == 1,
       dueDate: AppDate.parseIsoDate(map['due_date']),
       expectedReturnDate: AppDate.parseIsoDate(map['expected_return_date']),
       categoryId: (map['category_id'] as num?)?.toInt(),

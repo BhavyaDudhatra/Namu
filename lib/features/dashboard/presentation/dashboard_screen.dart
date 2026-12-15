@@ -8,6 +8,7 @@ import '../../../core/utils/money.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/ledger_entity.dart';
 import '../../../shared/models/ledger_transaction.dart';
+import '../../../shared/models/overdue.dart';
 import '../../../shared/models/report_data.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/charts.dart';
@@ -161,7 +162,7 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 SectionTitle(
                   title: 'Recovery & overdue',
-                  subtitle: 'Allocation-aware amounts still expected back',
+                  subtitle: 'Receivables to get back and payables to repay (allocation-aware)',
                   actionLabel: data.overdueSummary == null ? null : 'Manage',
                   onAction: data.overdueSummary == null
                       ? null
@@ -410,9 +411,9 @@ class _BalanceHero extends StatelessWidget {
                     ),
                     child: Text(
                       net > 0
-                          ? 'To get'
+                          ? 'Net to get'
                           : net < 0
-                          ? 'To give'
+                          ? 'Net to give'
                           : 'Settled',
                       style: const TextStyle(
                         color: Colors.white,
@@ -457,7 +458,7 @@ class _BalanceHero extends StatelessWidget {
                   Expanded(
                     child: _HeroSplit(
                       icon: Icons.south_west_rounded,
-                      label: 'To get',
+                      label: 'Net to get',
                       amount: data.totalToGetPaise,
                     ),
                   ),
@@ -470,7 +471,7 @@ class _BalanceHero extends StatelessWidget {
                   Expanded(
                     child: _HeroSplit(
                       icon: Icons.north_east_rounded,
-                      label: 'To give',
+                      label: 'Net to give',
                       amount: data.totalToGivePaise,
                     ),
                   ),
@@ -711,10 +712,10 @@ class _OverdueSummarySection extends StatelessWidget {
         child: EmptyState(
           compact: true,
           icon: Icons.verified_rounded,
-          title: 'No outstanding recoverables',
+          title: 'No outstanding obligations',
           message:
-              'Recoverable sends still waiting to be returned will '
-              'appear here with their overdue age.',
+              'Recoverable sends waiting to be returned and borrowed '
+              'money waiting to be repaid will appear here.',
         ),
       );
     }
@@ -727,7 +728,7 @@ class _OverdueSummarySection extends StatelessWidget {
           children: [
             Expanded(
               child: _MetricCard(
-                label: 'Overdue',
+                label: 'Receivable overdue',
                 value: data.totalOverduePaise,
                 icon: Icons.warning_amber_rounded,
                 color: AppColors.danger,
@@ -739,11 +740,38 @@ class _OverdueSummarySection extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: _MetricCard(
-                label: 'Recoverable',
+                label: 'Receivable',
                 value: data.totalRecoverableOutstandingPaise,
                 icon: Icons.account_balance_wallet_outlined,
                 color: AppColors.emerald,
                 caption: '${Money.format(data.upcomingDuePaise)} due ahead',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _MetricCard(
+                label: 'Payable overdue',
+                value: data.totalPayableOverduePaise,
+                icon: Icons.warning_amber_rounded,
+                color: AppColors.danger,
+                caption:
+                    '${data.payableOverdueTransactionCount} transactions · '
+                    '${data.payableOverdueEntityCount} entities',
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _MetricCard(
+                label: 'Payable',
+                value: data.totalPayableOutstandingPaise,
+                icon: Icons.account_balance_outlined,
+                color: AppColors.gold,
+                caption:
+                    '${Money.format(data.payableUpcomingDuePaise)} due ahead',
               ),
             ),
           ],
@@ -779,7 +807,8 @@ class _OverdueSummarySection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Oldest overdue: ${oldest.entityName}',
+                        'Oldest overdue (${oldest.direction.label}): '
+                        '${oldest.entityName}',
                         style: Theme.of(context).textTheme.bodySmall
                             ?.copyWith(fontWeight: FontWeight.w700),
                       ),

@@ -20,6 +20,7 @@ import '../../features/transactions/data/payment_mode_repository.dart';
 import '../../features/transactions/data/recurring_repository.dart';
 import '../../features/transactions/data/settlement_repository.dart';
 import '../../features/transactions/data/template_repository.dart';
+import '../models/payable_allocation.dart';
 import '../models/receivable_allocation.dart';
 import '../models/recurring_rule.dart';
 import '../models/settlement_summary.dart';
@@ -604,6 +605,44 @@ final outstandingRecoverableSendsProvider =
       return ref
           .watch(settlementRepositoryProvider)
           .outstandingRecoverableSends(entityId);
+    });
+
+final payableSummaryProvider =
+    FutureProvider.family<PayableSettlementSummary, int>((
+      ref,
+      payableTransactionId,
+    ) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(settlementRepositoryProvider)
+          .summaryForPayable(payableTransactionId);
+    });
+
+final repaymentSendSettlementProvider =
+    FutureProvider.family<
+      ({
+        int sentPaise,
+        int allocatedPaise,
+        int unallocatedPaise,
+        List<PayableAllocation> allocations,
+      }),
+      int
+    >((ref, sendId) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(settlementRepositoryProvider)
+          .summaryForRepaymentSend(sendId);
+    });
+
+final outstandingRepayableReceivesProvider =
+    FutureProvider.family<List<Map<String, Object?>>, int>((
+      ref,
+      entityId,
+    ) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(settlementRepositoryProvider)
+          .outstandingRepayableReceives(entityId);
     });
 
 // --------------------------------------------------------------------------

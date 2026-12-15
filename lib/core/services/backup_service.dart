@@ -32,6 +32,7 @@ class RestoreResult {
     this.recurringRules = 0,
     this.recurringOccurrences = 0,
     this.templates = 0,
+    this.payableAllocations = 0,
     required this.preRestoreBackupPath,
   });
 
@@ -45,6 +46,7 @@ class RestoreResult {
   final int recurringRules;
   final int recurringOccurrences;
   final int templates;
+  final int payableAllocations;
   final String? preRestoreBackupPath;
 }
 
@@ -85,6 +87,10 @@ class BackupService {
       'settings': await db.query('settings', orderBy: 'id ASC'),
       'receivable_allocations': await db.query(
         'receivable_allocations',
+        orderBy: 'id ASC',
+      ),
+      'payable_allocations': await db.query(
+        'payable_allocations',
         orderBy: 'id ASC',
       ),
       'categories': await db.query('categories', orderBy: 'id ASC'),
@@ -148,6 +154,7 @@ class BackupService {
       'reminders': tables['reminders']!.length,
       'activityLogs': tables['activity_logs']!.length,
       'receivableAllocations': tables['receivable_allocations']!.length,
+      'payableAllocations': tables['payable_allocations']!.length,
       'categories': tables['categories']!.length,
       'tags': tables['tags']!.length,
       'transactionTags': tables['transaction_tags']!.length,
@@ -284,6 +291,7 @@ class BackupService {
       'activity_logs',
       'settings',
       'receivable_allocations',
+      'payable_allocations',
       'categories',
       'tags',
       'transaction_tags',
@@ -301,6 +309,7 @@ class BackupService {
     // keys. Validate the restored relationships before inserting so a hand
     // edited or partial archive cannot leave orphaned links behind.
     _prepareTemplateRows(tables);
+    _preparePayableRows(tables);
 
     // Write attachment files first. If anything fails here, the live database
     // is still untouched.
@@ -353,6 +362,7 @@ class BackupService {
       await txn.delete('recurring_occurrences');
       await txn.delete('recurring_rule_tags');
       await txn.delete('recurring_rules');
+      await txn.delete('payable_allocations');
       await txn.delete('receivable_allocations');
       await txn.delete('transaction_tags');
       await txn.delete('attachments');
@@ -414,6 +424,9 @@ class BackupService {
       for (final row in tables['receivable_allocations']!) {
         await _insertRestored(txn, 'receivable_allocations', row);
       }
+      for (final row in tables['payable_allocations']!) {
+        await _insertRestored(txn, 'payable_allocations', row);
+      }
       for (final row in tables['recurring_occurrences']!) {
         await _insertRestored(txn, 'recurring_occurrences', row);
       }
@@ -452,6 +465,7 @@ class BackupService {
       recurringRules: tables['recurring_rules']!.length,
       recurringOccurrences: tables['recurring_occurrences']!.length,
       templates: tables['transaction_templates']!.length,
+      payableAllocations: tables['payable_allocations']!.length,
       preRestoreBackupPath: safetyPath,
     );
   }
@@ -545,6 +559,56 @@ class BackupService {
       links.add({'template_id': templateId, 'tag_id': tagId});
     }
     tables['template_tags'] = links;
+  }
+
+  /// Normalizes obligation flags and drops payable links that cannot be
+  /// valid in the restored data. Older backups have no payable rows and no
+  /// `is_repayable` column value; those transactions restore as ordinary
+  /// non-repayable receives.
+  static void _preparePayableRows(
+    Map<String, List<Map<String, Object?>>> tables,
+  ) {
+    final byId = <int, Map<String, Object?>>{};
+    for (final row in tables['transactions']!) {
+      final id = (row['id'] as num?)?.toInt();
+      if (id == null) continue;
+      final isReceive = row['transaction_type'] == 'receive';
+      final repayable =
+          isReceive && ((row['is_repayable'] as num?)?.toInt() ?? 0) == 1;
+      row['is_repayable'] = repayable ? 1 : 0;
+      byId[id] = row;
+    }
+
+    final rows = <Map<String, Object?>>[];
+    for (final row in tables['payable_allocations']!) {
+      final payableId = (row['payable_transaction_id'] as num?)?.toInt();
+      final repaymentId = (row['repayment_transaction_id'] as num?)?.toInt();
+      final amount = (row['allocated_amount_paise'] as num?)?.toInt() ?? 0;
+      if (payableId == null || repaymentId == null || amount <= 0) continue;
+      final payable = byId[payableId];
+      final repayment = byId[repaymentId];
+      if (payable == null || repayment == null) continue;
+      if (payable['transaction_type'] != 'receive' ||
+          ((payable['is_repayable'] as num?)?.toInt() ?? 0) != 1) {
+        continue;
+      }
+      if (repayment['transaction_type'] != 'send' ||
+          ((repayment['is_recoverable'] as num?)?.toInt() ?? 1) != 0) {
+        continue;
+      }
+      if (((payable['entity_id'] as num?)?.toInt()) !=
+          ((repayment['entity_id'] as num?)?.toInt())) {
+        continue;
+      }
+      rows.add({
+        'id': (row['id'] as num?)?.toInt(),
+        'payable_transaction_id': payableId,
+        'repayment_transaction_id': repaymentId,
+        'allocated_amount_paise': amount,
+        'created_at': row['created_at'] as String? ?? '',
+      });
+    }
+    tables['payable_allocations'] = rows;
   }
 
   ArchiveFile? _find(Archive archive, String name) {

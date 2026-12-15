@@ -142,7 +142,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   children: [
                     Expanded(
                       child: _OutstandingCard(
-                        label: 'Receivables',
+                        label: 'Receivables — to get back',
                         amountPaise: report.totalReceivablesPaise,
                         count: report.receivables.length,
                         color: AppColors.positive(context),
@@ -152,7 +152,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _OutstandingCard(
-                        label: 'Payables',
+                        label: 'Payables — to repay',
                         amountPaise: report.totalPayablesPaise,
                         count: report.payables.length,
                         color: AppColors.negative(context),
@@ -178,8 +178,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 if (report.overdueSummary != null) ...[
                   SectionTitle(
                     title: 'Aging & overdue',
-                    subtitle:
-                        'Outstanding recoverable amounts, not period cash flow',
+                    subtitle: 'Outstanding receivable and payable amounts, not period cash flow',
                     actionLabel: 'Manage',
                     onAction: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const OverdueScreen()),
@@ -949,11 +948,35 @@ class _AgingSection extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: _OutstandingCard(
-                label: 'Recoverable',
+                label: 'Receivable',
                 amountPaise: summary.totalRecoverableOutstandingPaise,
-                count: summary.overdueEntityCount,
+                count: summary.receivableOverdueEntityCount,
                 color: AppColors.emerald,
                 icon: Icons.account_balance_wallet_outlined,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _OutstandingCard(
+                label: 'Payable overdue',
+                amountPaise: summary.payableOverduePaise,
+                count: summary.payableOverdueTransactionCount,
+                color: AppColors.danger,
+                icon: Icons.warning_amber_rounded,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _OutstandingCard(
+                label: 'Payable',
+                amountPaise: summary.totalPayableOutstandingPaise,
+                count: summary.payableOverdueEntityCount,
+                color: AppColors.negative(context),
+                icon: Icons.account_balance_outlined,
               ),
             ),
           ],
@@ -975,7 +998,7 @@ class _AgingSection extends StatelessWidget {
         if (summary.entities.isNotEmpty) ...[
           SectionTitle(
             title: 'Entity-wise overdue',
-            subtitle: 'Active recoverable sends by entity',
+            subtitle: 'Active receivable and payable obligations by entity',
             padding: const EdgeInsets.fromLTRB(2, 20, 2, 8),
           ),
           AppCard(
@@ -1106,7 +1129,8 @@ class _OverdueTransactionRow extends StatelessWidget {
             ?.copyWith(fontWeight: FontWeight.w700),
       ),
       subtitle: Text(
-        '${exposure.daysOverdue} days · ${exposure.dueLabel}',
+        '${exposure.direction.label} · ${exposure.daysOverdue} days · '
+        '${exposure.dueLabel}',
         style: Theme.of(context).textTheme.labelSmall
             ?.copyWith(color: AppColors.muted(context)),
       ),
