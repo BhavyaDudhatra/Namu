@@ -28,8 +28,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `063dc5e` (`feat: add English Hindi Gujarati interface language`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 17 - Phase 5A (multiple books)
 
