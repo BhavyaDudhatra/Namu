@@ -45,8 +45,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `7e58a07` (`feat: add transaction templates and quick repeat`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 4 - Phase 2C (recurring transactions)
 
