@@ -17,6 +17,7 @@ import '../../../shared/widgets/ledger_tiles.dart';
 import '../../entities/presentation/entity_detail_screen.dart';
 import '../../entities/presentation/entity_form_screen.dart';
 import '../../reminders/presentation/reminders_screen.dart';
+import '../../search/presentation/global_search_screen.dart';
 import '../../reports/presentation/overdue_screen.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../../transactions/presentation/transaction_detail_screen.dart';
@@ -77,6 +78,7 @@ class DashboardScreen extends ConsumerWidget {
           ],
         ),
         actions: const [
+          _GlobalSearchAction(),
           _RemindersAction(),
           _SettingsAction(),
           SizedBox(width: 6),
@@ -947,6 +949,20 @@ class _RemindersAction extends ConsumerWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _GlobalSearchAction extends StatelessWidget {
+  const _GlobalSearchAction();
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Search NAMU',
+      onPressed: () => Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => const GlobalSearchScreen())),
+      icon: const Icon(Icons.search_rounded),
     );
   }
 }

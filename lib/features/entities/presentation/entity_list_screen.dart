@@ -82,7 +82,7 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
                 textInputAction: TextInputAction.search,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Search by name or phone',
+                  hintText: 'Search by name, phone or email',
                   prefixIcon: const Icon(Icons.search_rounded, size: 21),
                   suffixIcon: _search.text.isEmpty
                       ? null

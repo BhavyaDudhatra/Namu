@@ -13,6 +13,7 @@ import '../../features/entities/data/entity_repository.dart';
 import '../../features/reminders/data/reminder_repository.dart';
 import '../../features/reports/data/overdue_repository.dart';
 import '../../features/reports/data/report_repository.dart';
+import '../../features/search/data/global_search_repository.dart';
 import '../../features/settings/data/settings_repository.dart';
 import '../../features/transactions/data/transaction_repository.dart';
 import '../../features/transactions/data/organization_repository.dart';
@@ -27,6 +28,7 @@ import '../models/settlement_summary.dart';
 import '../models/app_settings.dart';
 import '../models/enums.dart';
 import '../models/filters.dart';
+import '../models/global_search.dart';
 import '../models/ledger_entity.dart';
 import '../models/ledger_transaction.dart';
 import '../models/overdue.dart';
@@ -94,6 +96,14 @@ final recurringRepositoryProvider = Provider<RecurringRepository>(
     ref.watch(appDatabaseProvider),
     ref.watch(transactionRepositoryProvider),
     ref.watch(activityLogRepositoryProvider),
+  ),
+);
+
+final globalSearchRepositoryProvider = Provider<GlobalSearchRepository>(
+  (ref) => GlobalSearchRepository(
+    ref.watch(entityRepositoryProvider),
+    ref.watch(transactionRepositoryProvider),
+    ref.watch(templateRepositoryProvider),
   ),
 );
 
@@ -644,6 +654,13 @@ final outstandingRepayableReceivesProvider =
           .watch(settlementRepositoryProvider)
           .outstandingRepayableReceives(entityId);
     });
+
+final globalSearchProvider = FutureProvider.family<GlobalSearchResults, String>(
+  (ref, query) async {
+    ref.watch(dataRevisionProvider);
+    return ref.watch(globalSearchRepositoryProvider).search(query);
+  },
+);
 
 // --------------------------------------------------------------------------
 // Reports

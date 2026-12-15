@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/utils/app_date.dart';
+import '../../../core/utils/money.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/filters.dart';
 import '../../../shared/models/ledger_transaction.dart';
@@ -320,26 +321,50 @@ class TransactionRepository {
     }
     final search = filter.query.trim();
     if (search.isNotEmpty) {
-      where.add(
-        '(e.name LIKE ? COLLATE NOCASE '
-        'OR t.description LIKE ? COLLATE NOCASE '
-        'OR t.location LIKE ? COLLATE NOCASE '
-        'OR c.name LIKE ? COLLATE NOCASE '
-        'OR (CASE '
-        "WHEN t.transaction_type = 'send' AND t.is_recoverable = 1 "
-        "THEN 'Recoverable expect repayment' "
-        "WHEN t.transaction_type = 'send' "
-        "THEN 'Non-recoverable gift expense' "
-        "WHEN t.is_repayable = 1 "
-        "THEN 'Repayable need to repay borrowed payable' "
-        "ELSE 'Non-repayable ordinary received' END) "
-        'LIKE ? COLLATE NOCASE '
-        'OR EXISTS (SELECT 1 FROM transaction_tags tt '
-        'JOIN tags tg ON tg.id = tt.tag_id '
-        'WHERE tt.transaction_id = t.id AND tg.name LIKE ? COLLATE NOCASE))',
-      );
       final like = '%$search%';
-      args.addAll([like, like, like, like, like, like]);
+      final parts = <String>[
+        'e.name LIKE ? COLLATE NOCASE',
+        't.description LIKE ? COLLATE NOCASE',
+        't.location LIKE ? COLLATE NOCASE',
+        't.payment_mode LIKE ? COLLATE NOCASE',
+        'c.name LIKE ? COLLATE NOCASE',
+        // Display-date search: stored ISO dates are searched as DD-MM-YYYY.
+        "(substr(t.transaction_date, 9, 2) || '-' || "
+            "substr(t.transaction_date, 6, 2) || '-' || "
+            "substr(t.transaction_date, 1, 4)) LIKE ?",
+        '(CASE '
+            "WHEN t.transaction_type = 'send' AND t.is_recoverable = 1 "
+            "THEN 'Recoverable expect repayment' "
+            "WHEN t.transaction_type = 'send' "
+            "THEN 'Non-recoverable gift expense' "
+            "WHEN t.is_repayable = 1 "
+            "THEN 'Repayable need to repay borrowed payable' "
+            "ELSE 'Non-repayable ordinary received' END) "
+            'LIKE ? COLLATE NOCASE',
+        'EXISTS (SELECT 1 FROM transaction_tags tt '
+            'JOIN tags tg ON tg.id = tt.tag_id '
+            'WHERE tt.transaction_id = t.id '
+            'AND tg.name LIKE ? COLLATE NOCASE)',
+      ];
+      final searchArgs = List<Object?>.filled(
+        parts.length,
+        like,
+        growable: true,
+      );
+      // Exact amount and reference matches (e.g. "1000", "1,000.50", "000123").
+      final amountPaise = Money.parseToPaise(search);
+      if (amountPaise != null) {
+        parts.add('t.amount_paise = ?');
+        searchArgs.add(amountPaise);
+      }
+      final referenceId = int.tryParse(search.replaceAll(',', ''));
+      if (referenceId != null &&
+          RegExp(r'^\d+$').hasMatch(search.replaceAll(',', ''))) {
+        parts.add('t.id = ?');
+        searchArgs.add(referenceId);
+      }
+      where.add('(${parts.join(' OR ')})');
+      args.addAll(searchArgs);
     }
 
     final whereSql = where.isEmpty ? '' : 'WHERE ${where.join(' AND ')}';

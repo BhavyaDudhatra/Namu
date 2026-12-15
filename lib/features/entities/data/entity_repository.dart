@@ -135,8 +135,12 @@ class EntityRepository {
     }
     final trimmed = search?.trim();
     if (trimmed != null && trimmed.isNotEmpty) {
-      where.add('(e.name LIKE ? COLLATE NOCASE OR e.phone LIKE ?)');
+      where.add(
+        '(e.name LIKE ? COLLATE NOCASE OR e.phone LIKE ? '
+        'OR e.email LIKE ? COLLATE NOCASE)',
+      );
       final like = '%$trimmed%';
+      args.add(like);
       args.add(like);
       args.add(like);
     }

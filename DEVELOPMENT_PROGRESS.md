@@ -5,10 +5,33 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v10**
 - Analyzer: clean
-- Test suite: **80/80 passing**
+- Test suite: **84/84 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 8 - Phase 2F (global search)
+
+**Implemented features**
+
+- Home search icon opens one offline global search across people/businesses, transactions and
+  templates, grouped into sections with capped result counts.
+- Entities match name, phone and email. Transactions match entity, notes, location, category,
+  tags, payment mode, obligation labels (e.g. "borrowed payable"), exact amount (e.g. `1,000`),
+  transaction reference and DD-MM-YYYY display dates. Templates match their existing fields.
+- Tapping a hit opens the existing entity profile, transaction detail or template detail; no
+  separate balances are computed in the search UI.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `84/84 passed` (4 new global-search tests).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 7 - Financial obligations (repayable / non-repayable, both directions)
 
@@ -274,9 +297,9 @@
 
 ## Pending features
 
-- **Phase 2:** global search, bulk actions, attachment viewer improvements.
+- **Phase 2:** bulk actions, attachment viewer improvements.
   (Done in Phase 2 so far: categories/tags, custom payment modes, recurring transactions,
-  templates/quick repeat, local contact import, financial obligations.)
+  templates/quick repeat, local contact import, financial obligations, global search.)
 - **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
   custom-period entity statements.
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,
