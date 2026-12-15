@@ -201,14 +201,22 @@ class MoneyText extends StatelessWidget {
         (colorize
             ? (sent ? AppColors.negative(context) : AppColors.positive(context))
             : null);
-    return Text(
-      Money.format(paise, showSign: showSign),
-      style: (style ?? Theme.of(context).textTheme.bodyLarge)?.copyWith(
-        color: resolved,
-        fontFeatures: const [FontFeature.tabularFigures()],
+    final spoken = paise == 0
+        ? '0 rupees'
+        : '${paise < 0 ? 'minus ' : ''}${Money.format(paise.abs())} rupees';
+    return Semantics(
+      label: spoken,
+      child: ExcludeSemantics(
+        child: Text(
+          Money.format(paise, showSign: showSign),
+          style: (style ?? Theme.of(context).textTheme.bodyLarge)?.copyWith(
+            color: resolved,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
     );
   }
 }

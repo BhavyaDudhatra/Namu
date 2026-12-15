@@ -5,10 +5,31 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v11**
 - Analyzer: clean
-- Test suite: **123/123 passing**
+- Test suite: **126/126 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 20 - Phase 5D (accessibility semantics)
+
+**Implemented features**
+
+- Money amounts expose spoken rupee labels (including "minus" for negatives) instead of raw
+  digit strings.
+- Transaction direction icons carry Sent/Received semantics, and all four charts (monthly
+  sent/received, daily activity, payment-mode donut, aging buckets) expose concise text
+  summaries for screen readers instead of being silent graphics.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `126/126 passed` (3 new widget semantics tests).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 19 - Phase 5C (Android shortcuts + home widget)
 
@@ -567,8 +588,9 @@
   custom-period entity statements).
 - **Phase 4:** complete (trash/undo, duplicate warnings, audit log viewer, scheduled local
   backup, encrypted backup).
-- **Phase 5:** accessibility improvements (device pass pending).
-  (Done so far: multiple books, EN/HI/GU chrome localization, Android shortcuts + widget.)
+- **Phase 5:** complete in code (multiple books, EN/HI/GU chrome localization, Android
+  shortcuts + widget, accessibility semantics). A real-device TalkBack/text-scaling pass
+  remains under manual verification below.
 
 ## Conventions
 
@@ -584,4 +606,5 @@
 - Local contact permission prompt and selected-contact import on a real Android device.
 - Local notification/reminder behavior and scheduled reminder delivery.
 - Real-device install/permissions UX and share/open flows.
-- Android shortcuts/widgets (Phase 5, not implemented).
+- Android shortcuts long-press, home-widget placement/refresh, TalkBack pass, multiple-book
+  switching and language switching on a real Android device.

@@ -54,7 +54,12 @@ class TransactionTile extends StatelessWidget {
                 color: color.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(dense ? 10 : 13),
               ),
-              child: Icon(icon, color: color, size: dense ? 18 : 21),
+              child: Icon(
+                icon,
+                color: color,
+                size: dense ? 18 : 21,
+                semanticLabel: sent ? 'Sent' : 'Received',
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
