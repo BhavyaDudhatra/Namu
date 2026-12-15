@@ -5,10 +5,39 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v10**
 - Analyzer: clean
-- Test suite: **88/88 passing**
+- Test suite: **92/92 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 10 - Phase 2H (attachment viewer improvements)
+
+**Implemented features**
+
+- Dedicated full-screen attachment viewer opened from transaction detail: file name, size,
+  date and type header; pinch-zoomable images with previous/next paging and position indicator;
+  corrupt images fall back to a clear error state.
+- Documents are offered through the system share/save sheets (with correct MIME types) instead
+  of an instant share with no context. Images can also be shared or saved as a copy.
+- Missing files show an explicit unavailable state with share/save disabled.
+- Attachment rows now show size and date under the file name.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `92/92 passed` (4 new viewer tests: MIME typing, missing-file state,
+  document handling, multi-file paging).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
+**Manual device verification pending**
+
+- Real-device image zoom, share/save sheets and document handling remain
+  `MANUAL_DEVICE_VERIFICATION_PENDING`.
 
 ### Batch 9 - Phase 2G (bulk actions)
 
@@ -320,10 +349,9 @@
 
 ## Pending features
 
-- **Phase 2:** attachment viewer improvements.
-  (Done in Phase 2 so far: categories/tags, custom payment modes, recurring transactions,
+- **Phase 2:** complete (categories/tags, custom payment modes, recurring transactions,
   templates/quick repeat, local contact import, financial obligations, global search,
-  bulk actions.)
+  bulk actions, attachment viewer).
 - **Phase 3:** advanced outstanding/cashflow reports, saved report filters, CSV import/export,
   custom-period entity statements.
 - **Phase 4:** trash/undo, duplicate warnings, audit log, scheduled local backup,

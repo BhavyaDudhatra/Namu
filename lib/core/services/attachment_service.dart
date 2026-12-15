@@ -107,6 +107,26 @@ class AttachmentService {
     return destination.path;
   }
 
+  static String mimeTypeForName(String name) {
+    final extension = p.extension(name).toLowerCase();
+    return switch (extension) {
+      '.jpg' || '.jpeg' => 'image/jpeg',
+      '.png' => 'image/png',
+      '.webp' => 'image/webp',
+      '.gif' => 'image/gif',
+      '.heic' => 'image/heic',
+      '.bmp' => 'image/bmp',
+      '.pdf' => 'application/pdf',
+      '.txt' => 'text/plain',
+      '.doc' => 'application/msword',
+      '.docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      '.xls' => 'application/vnd.ms-excel',
+      '.xlsx' =>
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      _ => 'application/octet-stream',
+    };
+  }
+
   static String fileTypeForName(String name) {
     final extension = p.extension(name).toLowerCase();
     const imageExtensions = {

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/attachment_service.dart';
-import '../../../core/services/file_delivery_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_date.dart';
 import '../../../core/utils/money.dart';
@@ -17,6 +16,7 @@ import '../../../shared/models/transaction_template.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../entities/presentation/entity_detail_screen.dart';
+import 'attachment_viewer_screen.dart';
 import 'template_form_screen.dart';
 import 'transaction_form_screen.dart';
 
@@ -1391,7 +1391,7 @@ class _AttachmentsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final attachment in attachments)
+          for (final (index, attachment) in attachments.indexed)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(
@@ -1417,15 +1417,31 @@ class _AttachmentsSection extends StatelessWidget {
                     ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      attachment.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          attachment.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        Text(
+                          '${_sizeLabel(attachment)} • '
+                          '${AppDate.displayDate(attachment.createdAt)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: AppColors.muted(context),
+                                fontSize: 10.5,
+                              ),
+                        ),
+                      ],
                     ),
                   ),
                   TextButton(
-                    onPressed: () => _open(context, attachment),
+                    onPressed: () => _open(context, index),
                     child: const Text('Open'),
                   ),
                 ],
@@ -1436,36 +1452,28 @@ class _AttachmentsSection extends StatelessWidget {
     );
   }
 
-  Future<void> _open(
-    BuildContext context,
-    TransactionAttachment attachment,
-  ) async {
-    final file = File(attachment.filePath);
-    if (!await file.exists()) {
-      if (context.mounted) {
-        showAppSnackBar(
-          context,
-          'This file is no longer available.',
-          error: true,
-        );
-      }
-      return;
-    }
-    if (!attachment.isImage) {
-      await FileDeliveryService.shareFile(
-        path: attachment.filePath,
-        subject: attachment.displayName,
-      );
-      return;
-    }
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        clipBehavior: Clip.antiAlias,
-        child: InteractiveViewer(child: Image.file(file, fit: BoxFit.contain)),
+  void _open(BuildContext context, int index) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AttachmentViewerScreen(
+          attachments: attachments,
+          initialIndex: index,
+        ),
       ),
     );
+  }
+
+  String _sizeLabel(TransactionAttachment attachment) {
+    try {
+      final file = File(attachment.filePath);
+      if (!file.existsSync()) return 'Unavailable';
+      final bytes = file.lengthSync();
+      if (bytes < 1024) return '$bytes B';
+      if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    } catch (_) {
+      return 'Unknown size';
+    }
   }
 }
 
