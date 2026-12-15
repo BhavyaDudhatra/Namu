@@ -30,8 +30,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `12a3d28` (`feat: add offline global search`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 7 - Financial obligations (repayable / non-repayable, both directions)
 
