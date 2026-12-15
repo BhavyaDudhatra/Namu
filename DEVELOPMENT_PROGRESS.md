@@ -30,8 +30,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `e6a8be0` (`feat: move deleted transactions to trash with restore`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 12 - Phase 3B (cashflow insights + custom-period entity statements)
 
