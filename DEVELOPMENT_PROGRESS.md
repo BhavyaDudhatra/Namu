@@ -57,8 +57,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `5039e21` (`feat: support repayable and non-repayable transactions`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 **Known limitations**
 
