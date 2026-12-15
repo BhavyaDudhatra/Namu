@@ -5,10 +5,31 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v11**
 - Analyzer: clean
-- Test suite: **107/107 passing**
+- Test suite: **110/110 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 15 - Phase 4C (scheduled local backup)
+
+**Implemented features**
+
+- Optional automatic local backup (Settings toggle, off by default): at app startup, when at
+  least seven days have passed since the last recorded backup, NAMU writes a dated backup into
+  app-private storage, keeps only the newest five automatic backups, and records the time.
+  Failures never block startup. Manual backups reset the schedule via the existing
+  last-backup timestamp.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `110/110 passed` (3 new tests: due logic, toggle persistence, no-op cases).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 14 - Phase 4B (duplicate warnings + audit log viewer)
 
@@ -444,8 +465,8 @@
   bulk actions, attachment viewer).
 - **Phase 3:** complete (saved report filters, CSV import/export, cashflow insights,
   custom-period entity statements).
-- **Phase 4:** scheduled local backup, encrypted backup.
-  (Done so far: trash/undo, duplicate warnings, audit log viewer.)
+- **Phase 4:** encrypted backup.
+  (Done so far: trash/undo, duplicate warnings, audit log viewer, scheduled local backup.)
 - **Phase 5:** multiple books, English/Hindi/Gujarati localization, Android shortcuts/widgets,
   accessibility improvements.
 

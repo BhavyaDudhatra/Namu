@@ -194,6 +194,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onOpenTrash: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const TrashScreen()),
                   ),
+                  onAutoBackupChanged: (value) => ref
+                      .read(appSettingsProvider.notifier)
+                      .setAutoLocalBackupEnabled(value),
                   onClearData: _clearData,
                 ),
                 const SizedBox(height: 12),
@@ -980,6 +983,7 @@ class _DataCard extends StatelessWidget {
     required this.onExportCsv,
     required this.onImportCsv,
     required this.onOpenTrash,
+    required this.onAutoBackupChanged,
     required this.onClearData,
   });
 
@@ -992,6 +996,7 @@ class _DataCard extends StatelessWidget {
   final Future<void> Function() onExportCsv;
   final Future<void> Function() onImportCsv;
   final VoidCallback onOpenTrash;
+  final ValueChanged<bool> onAutoBackupChanged;
   final Future<void> Function() onClearData;
 
   @override
@@ -1001,6 +1006,17 @@ class _DataCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Column(
         children: [
+          SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            secondary: const Icon(Icons.schedule_rounded),
+            title: const Text('Automatic local backup'),
+            subtitle: const Text(
+              'Saves a copy on this device about once a week at startup',
+            ),
+            value: settings.autoLocalBackupEnabled,
+            onChanged: busy ? null : onAutoBackupChanged,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.backup_outlined),

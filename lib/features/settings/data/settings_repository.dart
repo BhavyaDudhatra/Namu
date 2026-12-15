@@ -68,6 +68,12 @@ class SettingsRepository {
   Future<void> setNotificationsEnabled(bool value) =>
       set(AppConstants.settingNotifications, value ? '1' : '0');
 
+  Future<bool> autoLocalBackupEnabled() async =>
+      (await get(AppConstants.settingAutoLocalBackup)) == '1';
+
+  Future<void> setAutoLocalBackupEnabled(bool value) =>
+      set(AppConstants.settingAutoLocalBackup, value ? '1' : '0');
+
   Future<void> setProfileName(String value) =>
       set(AppConstants.settingProfileName, value);
 

@@ -201,6 +201,8 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
       lastBackupAt: DateTime.tryParse(
         values[AppConstants.settingLastBackupAt] ?? '',
       ),
+      autoLocalBackupEnabled:
+          (values[AppConstants.settingAutoLocalBackup] ?? '0') == '1',
     );
   }
 
@@ -300,6 +302,15 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
       );
     }
     ref.read(appLockProvider.notifier).unlock();
+  }
+
+  Future<void> setAutoLocalBackupEnabled(bool enabled) async {
+    final current = _current;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(autoLocalBackupEnabled: enabled));
+    await ref
+        .read(settingsRepositoryProvider)
+        .setAutoLocalBackupEnabled(enabled);
   }
 
   Future<void> markBackupCompleted() async {

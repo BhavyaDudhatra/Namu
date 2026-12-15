@@ -42,6 +42,7 @@ class AppSettings {
     this.biometricEnabled = false,
     this.reminderTime = AppConstants.defaultReminderTime,
     this.lastBackupAt,
+    this.autoLocalBackupEnabled = false,
   });
 
   final ThemePreference theme;
@@ -51,6 +52,7 @@ class AppSettings {
   final bool biometricEnabled;
   final String reminderTime;
   final DateTime? lastBackupAt;
+  final bool autoLocalBackupEnabled;
 
   AppSettings copyWith({
     ThemePreference? theme,
@@ -60,6 +62,7 @@ class AppSettings {
     bool? biometricEnabled,
     String? reminderTime,
     DateTime? lastBackupAt,
+    bool? autoLocalBackupEnabled,
   }) {
     return AppSettings(
       theme: theme ?? this.theme,
@@ -69,6 +72,8 @@ class AppSettings {
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
       reminderTime: reminderTime ?? this.reminderTime,
       lastBackupAt: lastBackupAt ?? this.lastBackupAt,
+      autoLocalBackupEnabled:
+          autoLocalBackupEnabled ?? this.autoLocalBackupEnabled,
     );
   }
 }

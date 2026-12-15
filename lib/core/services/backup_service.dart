@@ -228,6 +228,62 @@ class BackupService {
     return file.path;
   }
 
+  /// How often the scheduled local backup runs.
+  static const Duration autoBackupInterval = Duration(days: 7);
+
+  /// True when no backup exists yet or the last one is at least
+  /// [autoBackupInterval] old.
+  static bool autoBackupDue(DateTime? lastBackupAt, DateTime now) {
+    if (lastBackupAt == null) return true;
+    return now.difference(lastBackupAt) >= autoBackupInterval;
+  }
+
+  /// Creates a scheduled backup in app-private storage when due, prunes old
+  /// automatic backups (keeping the newest few), records the completion time
+  /// and returns the file path. Returns null when disabled or not due.
+  /// Intended to run best-effort at app startup; failures must not block UI.
+  Future<String?> createAutoBackupIfDue({
+    required bool enabled,
+    DateTime? lastBackupAt,
+    DateTime? now,
+  }) async {
+    if (!enabled) return null;
+    final reference = now ?? DateTime.now();
+    if (!autoBackupDue(lastBackupAt, reference)) return null;
+
+    final bytes = await createBackupBytes();
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docs.path, AppConstants.backupsFolder));
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final file = File(
+      p.join(dir.path, 'NAMU_auto_backup_${_fileStamp(reference)}.namu.zip'),
+    );
+    await file.writeAsBytes(bytes, flush: true);
+
+    // Keep only the newest five automatic backups on this device.
+    final automatic =
+        dir
+            .listSync()
+            .whereType<File>()
+            .where((f) => p.basename(f.path).startsWith('NAMU_auto_backup_'))
+            .toList()
+          ..sort((a, b) => b.path.compareTo(a.path));
+    for (final old in automatic.skip(5)) {
+      try {
+        await old.delete();
+      } catch (_) {
+        // Pruning is best-effort; a locked old file must not fail startup.
+      }
+    }
+
+    final db = await _database.database;
+    await db.insert('settings', {
+      'setting_key': AppConstants.settingLastBackupAt,
+      'setting_value': reference.toUtc().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    return file.path;
+  }
+
   /// Validates and restores a backup. Data is only cleared after the archive
   /// has been fully parsed. A safety backup of current data is created when
   /// [makeSafetyBackup] is true.

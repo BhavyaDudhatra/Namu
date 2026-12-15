@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/constants/app_constants.dart';
 import 'core/database/app_database.dart';
+import 'core/services/backup_service.dart';
 import 'core/services/notification_service.dart';
 import 'core/services/security_service.dart';
+import 'features/settings/data/settings_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,5 +21,22 @@ Future<void> main() async {
   await NotificationService.instance.initialize();
   await SecurityService.instance.initialize();
 
+  // Best-effort scheduled local backup: never blocks or breaks startup.
+  unawaited(_maybeRunAutoBackup());
+
   runApp(const ProviderScope(child: NamuApp()));
+}
+
+Future<void> _maybeRunAutoBackup() async {
+  try {
+    final settings = SettingsRepository(AppDatabase.instance);
+    if (!await settings.autoLocalBackupEnabled()) return;
+    final lastRaw = await settings.get(AppConstants.settingLastBackupAt);
+    await BackupService(AppDatabase.instance).createAutoBackupIfDue(
+      enabled: true,
+      lastBackupAt: DateTime.tryParse(lastRaw ?? ''),
+    );
+  } catch (_) {
+    // A failed automatic backup must never surface as a startup failure.
+  }
 }
