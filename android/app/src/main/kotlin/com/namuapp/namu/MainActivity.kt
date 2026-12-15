@@ -1,7 +1,11 @@
 package com.namuapp.namu
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
 import android.provider.ContactsContract
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -14,11 +18,33 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity(), MethodChannel.MethodCallHandler {
     companion object {
         private const val CONTACT_CHANNEL = "namu/contacts"
+        private const val SHORTCUT_CHANNEL = "namu/shortcuts"
+        private const val WIDGET_CHANNEL = "namu/widget"
         private const val REQUEST_READ_CONTACTS = 1001
     }
 
     private var contactChannel: MethodChannel? = null
+    private var shortcutChannel: MethodChannel? = null
     private var pendingContactResult: MethodChannel.Result? = null
+    private var pendingRoute: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureRoute(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureRoute(intent)
+    }
+
+    private fun captureRoute(intent: Intent?) {
+        val data = intent?.dataString ?: return
+        if (!data.startsWith("namu://")) return
+        pendingRoute = data
+        shortcutChannel?.invokeMethod("onShortcut", data)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -26,13 +52,42 @@ class MainActivity : FlutterFragmentActivity(), MethodChannel.MethodCallHandler 
             flutterEngine.dartExecutor.binaryMessenger,
             CONTACT_CHANNEL,
         ).also { it.setMethodCallHandler(this) }
+        shortcutChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SHORTCUT_CHANNEL,
+        ).also { it.setMethodCallHandler(this) }
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            WIDGET_CHANNEL,
+        ).setMethodCallHandler(this)
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "queryContacts" -> queryContacts(result)
+            "getInitialRoute" -> {
+                result.success(pendingRoute)
+                pendingRoute = null
+            }
+            "updateWidgets" -> {
+                updateWidgets()
+                result.success(null)
+            }
             else -> result.notImplemented()
         }
+    }
+
+    private fun updateWidgets() {
+        val manager = AppWidgetManager.getInstance(this)
+        val ids = manager.getAppWidgetIds(
+            ComponentName(this, NamuWidgetProvider::class.java),
+        )
+        if (ids.isEmpty()) return
+        val updateIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_UPDATE).apply {
+            setComponent(ComponentName(this@MainActivity, NamuWidgetProvider::class.java))
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+        }
+        sendBroadcast(updateIntent)
     }
 
     private fun queryContacts(result: MethodChannel.Result) {

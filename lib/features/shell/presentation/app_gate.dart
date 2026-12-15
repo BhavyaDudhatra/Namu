@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:async';
+
 import '../../../core/constants/app_constants.dart';
+import '../../../core/services/shortcut_service.dart';
+import '../../../core/services/widget_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../security/presentation/lock_screen.dart';
+import '../../search/presentation/global_search_screen.dart';
+import '../../transactions/presentation/transaction_form_screen.dart';
+import '../../reports/presentation/overdue_screen.dart';
 import 'app_shell.dart';
 
 /// Decides between the splash, the lock screen and the main shell.
@@ -18,6 +25,8 @@ class AppGate extends ConsumerStatefulWidget {
 
 class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   bool _recurringProcessed = false;
+  String? _pendingRoute;
+  StreamSubscription<String>? _shortcutSub;
 
   Future<void> _processRecurringOnce() async {
     if (_recurringProcessed) return;
@@ -36,16 +45,68 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _shortcutSub = ShortcutService.instance.routes.listen((route) {
+      _pendingRoute = route;
+      _consumePendingRoute();
+    });
+    ShortcutService.instance.initialRoute().then((route) {
+      if (route != null) {
+        _pendingRoute = route;
+        _consumePendingRoute();
+      }
+    });
+    unawaited(WidgetService.updateWidgetIfPossible());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _shortcutSub?.cancel();
     super.dispose();
+  }
+
+  /// Navigates once the app is unlocked and the shell is showing.
+  void _consumePendingRoute() {
+    final route = _pendingRoute;
+    if (route == null) return;
+    final settings = ref.read(appSettingsProvider).value;
+    if (settings == null) return;
+    if (settings.pinEnabled && ref.read(appLockProvider)) return;
+    _pendingRoute = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _navigateRoute(route);
+    });
+  }
+
+  void _navigateRoute(String route) {
+    final navigator = Navigator.of(context);
+    switch (route) {
+      case 'add':
+        navigator.push(
+          MaterialPageRoute(builder: (_) => const TransactionFormScreen()),
+        );
+      case 'search':
+        navigator.push(
+          MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
+        );
+      case 'overdue':
+        navigator.push(
+          MaterialPageRoute(builder: (_) => const OverdueScreen()),
+        );
+      case 'entities':
+        ref.read(selectedTabProvider.notifier).select(1);
+      case 'home':
+        ref.read(selectedTabProvider.notifier).select(0);
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(WidgetService.updateWidgetIfPossible());
+      _consumePendingRoute();
+    }
     final pinEnabled = ref.read(appSettingsProvider).value?.pinEnabled ?? false;
     if (!pinEnabled) return;
     if (state == AppLifecycleState.paused ||
@@ -83,6 +144,7 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
         // Process due recurring rules once after the app is unlocked/ready.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _processRecurringOnce();
+          _consumePendingRoute();
         });
         return const AppShell();
       },

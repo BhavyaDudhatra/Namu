@@ -5,10 +5,38 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v11**
 - Analyzer: clean
-- Test suite: **121/121 passing**
+- Test suite: **123/123 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 19 - Phase 5C (Android shortcuts + home widget)
+
+**Implemented features**
+
+- Static Android app shortcuts (Add entry, Search, Overdue) via `namu://` deep links handled
+  natively and routed in Dart after unlock (PIN-gated routes wait for unlock).
+- Home-screen widget showing net balance, amount to get back, amount to repay and overdue
+  total, refreshed from a local JSON snapshot on startup/resume, with an accessible spoken
+  summary and tap targets for Home and Add entry.
+- Debug APK builds successfully with the new Kotlin widget provider, layouts and resources.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `123/123 passed` (2 new tests: deep-link parsing, widget-state encoding).
+- `flutter build apk --debug --no-pub`: succeeded.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
+**Manual device verification pending**
+
+- Real-device shortcut long-press behavior, widget placement/refresh and TalkBack pass remain
+  `MANUAL_DEVICE_VERIFICATION_PENDING`.
 
 ### Batch 18 - Phase 5B (English/Hindi/Gujarati localization, chrome)
 
@@ -539,8 +567,8 @@
   custom-period entity statements).
 - **Phase 4:** complete (trash/undo, duplicate warnings, audit log viewer, scheduled local
   backup, encrypted backup).
-- **Phase 5:** Android shortcuts/widgets, accessibility improvements.
-  (Done so far: multiple books, EN/HI/GU chrome localization.)
+- **Phase 5:** accessibility improvements (device pass pending).
+  (Done so far: multiple books, EN/HI/GU chrome localization, Android shortcuts + widget.)
 
 ## Conventions
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">NAMU balance, amounts to get back or repay, and anything overdue.</string>
+    <string name="shortcut_add_short">Add entry</string>
+    <string name="shortcut_add_long">Add a new transaction</string>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search NAMU</string>
+    <string name="shortcut_overdue_short">Overdue</string>
+    <string name="shortcut_overdue_long">Review overdue amounts</string>
+</resources>

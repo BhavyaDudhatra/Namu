@@ -37,7 +37,30 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- App shortcuts and home-widget deep links (handled locally). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="namu"/>
+            </intent-filter>
+            <meta-data
+              android:name="android.app.shortcuts"
+              android:resource="@xml/shortcuts"/>
         </activity>
+
+        <!-- Home-screen widget (reads the local snapshot written by NAMU). -->
+        <receiver
+            android:name=".NamuWidgetProvider"
+            android:exported="false"
+            android:label="NAMU">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/namu_widget_info"/>
+        </receiver>
 
         <!-- flutter_local_notifications: delivers scheduled reminders and
              re-registers them after a reboot or app update. -->
