@@ -29,8 +29,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `a388628` (`feat: add multiple ledger books`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 16 - Phase 4D (encrypted backup)
 
