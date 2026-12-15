@@ -40,8 +40,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `61b94ae` (`feat: add recurring transactions`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 3 - Phase 2B (custom payment modes)
 
