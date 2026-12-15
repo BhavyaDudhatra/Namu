@@ -30,8 +30,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `0ed92f9` (`feat: add bulk actions for transactions`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 8 - Phase 2F (global search)
 
