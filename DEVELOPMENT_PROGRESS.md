@@ -28,8 +28,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `d3a533d` (`feat: add accessibility semantics for amounts and charts`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 19 - Phase 5C (Android shortcuts + home widget)
 
