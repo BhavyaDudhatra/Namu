@@ -34,8 +34,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `a2e7e83` (`feat: add safe entity merge and per-entity CSV export`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 24 - Entity groups and multiple phone numbers
 
