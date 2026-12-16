@@ -140,26 +140,26 @@ class _TransactionDetailScreenState
                   ),
                   if (transaction.isSend)
                     DetailRow(
-                      label: 'Expect repayment?',
+                      label: 'Obligation',
                       icon: transaction.isRecoverable
                           ? Icons.reply_rounded
                           : Icons.volunteer_activism_outlined,
                       value: transaction.isRecoverable
-                          ? 'Yes — recoverable (counted as to get)'
-                          : 'No — non-recoverable gift/expense',
+                          ? 'Recoverable — I expect to get this money back.'
+                          : 'Non-recoverable — I do not expect to get this money back.',
                       valueColor: transaction.isRecoverable
                           ? AppColors.positive(context)
                           : AppColors.muted(context),
                     )
                   else
                     DetailRow(
-                      label: 'Need to repay?',
+                      label: 'Obligation',
                       icon: transaction.isRepayable
                           ? Icons.account_balance_outlined
                           : Icons.volunteer_activism_outlined,
                       value: transaction.isRepayable
-                          ? 'Yes — repayable borrowed money (payable)'
-                          : 'No — non-repayable ordinary income',
+                          ? 'Repayable — I need to return this money.'
+                          : 'Non-repayable — I do not need to return this money.',
                       valueColor: transaction.isRepayable
                           ? AppColors.negative(context)
                           : AppColors.muted(context),

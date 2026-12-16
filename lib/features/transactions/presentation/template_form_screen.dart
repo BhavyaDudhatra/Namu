@@ -202,26 +202,24 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
             ),
             if (_type == TransactionType.send) ...[
               const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Expect repayment?'),
-                subtitle: const Text(
-                  'Yes: money expected back. No: gift/expense.',
-                ),
-                value: _isRecoverable,
-                onChanged: (value) => setState(() => _isRecoverable = value),
+              ObligationOptions(
+                firstLabel: 'Recoverable',
+                firstDescription: 'I expect to get this money back.',
+                secondLabel: 'Non-recoverable',
+                secondDescription: 'I do not expect to get this money back.',
+                firstSelected: _isRecoverable,
+                onChanged: (first) => setState(() => _isRecoverable = first),
               ),
             ],
             if (_type == TransactionType.receive) ...[
               const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Need to repay?'),
-                subtitle: const Text(
-                  'Yes: borrowed money tracked as payable. No: ordinary income.',
-                ),
-                value: _isRepayable,
-                onChanged: (value) => setState(() => _isRepayable = value),
+              ObligationOptions(
+                firstLabel: 'Non-repayable',
+                firstDescription: 'I do not need to return this money.',
+                secondLabel: 'Repayable',
+                secondDescription: 'I need to return this money.',
+                firstSelected: !_isRepayable,
+                onChanged: (first) => setState(() => _isRepayable = !first),
               ),
             ],
             if ((_type == TransactionType.send && _isRecoverable) ||

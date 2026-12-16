@@ -5,10 +5,39 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v11**
 - Analyzer: clean
-- Test suite: **126/126 passing**
+- Test suite: **128/128 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 21 - Final Send/Receive obligation options (two-option UI)
+
+**Implemented features**
+
+- The transaction form now shows exactly two mandatory options for the selected direction
+  (no third option, no unset state, no mixing): Send offers **Recoverable** ("I expect to get
+  this money back.") and **Non-recoverable** ("I do not expect to get this money back.");
+  Receive offers **Non-repayable** ("I do not need to return this money.") and **Repayable**
+  ("I need to return this money."). The same two-option control is used in template and
+  recurring forms, and transaction detail shows the exact option wording.
+- Defaults stay backward-compatible: new sends default to Recoverable, new receives to
+  Non-repayable, and editing/templates/Quick Repeat carry each transaction's stored option.
+  All financial behavior, settlement, migration, import/export and backup rules from
+  Batch 7 remain unchanged (schema stays v11; no new migration).
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `128/128 passed` (2 new widget tests pump the real form in both directions
+  and assert only the relevant pair of options, exact descriptions, and due-date reveal).
+  Existing obligation/settlement/migration/backup suites continue to cover all four
+  combinations and both-direction outstanding/overdue calculations.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 20 - Phase 5D (accessibility semantics)
 

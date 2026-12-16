@@ -781,23 +781,13 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               _AmountField(controller: _amount, type: _type),
               if (_type == TransactionType.send) ...[
                 const SizedBox(height: 10),
-                SwitchListTile.adaptive(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  value: _expectReturn,
-                  onChanged: (value) => setState(() => _expectReturn = value),
-                  title: const Text(
-                    'Expect repayment?',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    _expectReturn
-                        ? 'Yes — recoverable. Counted as money to get back.'
-                        : 'No — non-recoverable gift/expense. It will not be counted as receivable.',
-                    style: TextStyle(
-                      color: AppColors.muted(context),
-                      fontSize: 12.5,
-                    ),
-                  ),
+                ObligationOptions(
+                  firstLabel: 'Recoverable',
+                  firstDescription: 'I expect to get this money back.',
+                  secondLabel: 'Non-recoverable',
+                  secondDescription: 'I do not expect to get this money back.',
+                  firstSelected: _expectReturn,
+                  onChanged: (first) => setState(() => _expectReturn = first),
                 ),
                 if (_expectReturn) ...[
                   const SizedBox(height: 6),
@@ -837,23 +827,13 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               ],
               if (_type == TransactionType.receive) ...[
                 const SizedBox(height: 10),
-                SwitchListTile.adaptive(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  value: _needToRepay,
-                  onChanged: (value) => setState(() => _needToRepay = value),
-                  title: const Text(
-                    'Need to repay?',
-                    style: TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    _needToRepay
-                        ? 'Yes — repayable borrowed money. Tracked as a payable until you repay it.'
-                        : 'No — non-repayable ordinary money received. It is not shown as money owed.',
-                    style: TextStyle(
-                      color: AppColors.muted(context),
-                      fontSize: 12.5,
-                    ),
-                  ),
+                ObligationOptions(
+                  firstLabel: 'Non-repayable',
+                  firstDescription: 'I do not need to return this money.',
+                  secondLabel: 'Repayable',
+                  secondDescription: 'I need to return this money.',
+                  firstSelected: !_needToRepay,
+                  onChanged: (first) => setState(() => _needToRepay = !first),
                 ),
                 if (_needToRepay) ...[
                   const SizedBox(height: 6),

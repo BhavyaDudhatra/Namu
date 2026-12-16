@@ -6,6 +6,7 @@ import '../../../core/utils/money.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/recurring_rule.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../../shared/widgets/common.dart';
 import '../data/payment_mode_repository.dart';
 
 class RecurringFormScreen extends ConsumerStatefulWidget {
@@ -196,24 +197,22 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
               onChanged: (v) => setState(() => _autoCreate = v),
             ),
             if (_type == TransactionType.send)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Expect repayment?'),
-                subtitle: const Text(
-                  'Yes: count this send as money expected back.',
-                ),
-                value: _isRecoverable,
-                onChanged: (v) => setState(() => _isRecoverable = v),
+              ObligationOptions(
+                firstLabel: 'Recoverable',
+                firstDescription: 'I expect to get this money back.',
+                secondLabel: 'Non-recoverable',
+                secondDescription: 'I do not expect to get this money back.',
+                firstSelected: _isRecoverable,
+                onChanged: (first) => setState(() => _isRecoverable = first),
               ),
             if (_type == TransactionType.receive)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Need to repay?'),
-                subtitle: const Text(
-                  'Yes: track this receive as borrowed money (payable).',
-                ),
-                value: _isRepayable,
-                onChanged: (v) => setState(() => _isRepayable = v),
+              ObligationOptions(
+                firstLabel: 'Non-repayable',
+                firstDescription: 'I do not need to return this money.',
+                secondLabel: 'Repayable',
+                secondDescription: 'I need to return this money.',
+                firstSelected: !_isRepayable,
+                onChanged: (first) => setState(() => _isRepayable = !first),
               ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int?>(
