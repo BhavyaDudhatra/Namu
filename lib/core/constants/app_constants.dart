@@ -31,6 +31,7 @@ class AppConstants {
 
   /// Secure storage keys (never stored in SQLite).
   static const String pinEnabledKey = 'namu.pin.enabled';
+  static const String pinProfilesKey = 'namu.pin.profiles';
   static const String pinSaltKey = 'namu.pin.salt';
   static const String pinHashKey = 'namu.pin.hash';
 
@@ -44,6 +45,8 @@ class AppConstants {
   static const String settingOnboardingDone = 'onboarding_done';
   static const String settingSavedReportFilters = 'saved_report_filters';
   static const String settingAutoLocalBackup = 'auto_local_backup';
+  static const String settingLockTimeoutMinutes = 'lock_timeout_minutes';
+  static const String settingActivePinProfile = 'active_pin_profile';
   static const String settingLanguage = 'language';
   static const String settingCurrencyRates = 'currency_rates';
 

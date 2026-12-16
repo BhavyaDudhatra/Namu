@@ -5,10 +5,33 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v13**
 - Analyzer: clean
-- Test suite: **145/145 passing**
+- Test suite: **150/150 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 26 - App-lock timeout and multiple PIN profiles
+
+**Implemented features**
+
+- Multiple named PIN profiles in secure storage (legacy single PIN migrates to a "Default"
+  profile; legacy keys mirror the first profile). Any profile's PIN unlocks the app and becomes
+  the active profile; biometric unlock (already present) keeps working. Settings > Security
+  can add, rename and delete profiles, with the active profile named in the list.
+- App-lock timeout setting (Immediately / 1 / 5 / 15 / 30 minutes in background; default
+  remains Immediate for backward compatibility), enforced in the app gate on resume.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `150/150 passed` (5 new tests: legacy migration, add/verify/rename/remove,
+  last-profile removal disables PIN, per-profile PIN change, timeout persistence).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 25 - Safe entity merge and per-entity CSV export
 

@@ -45,6 +45,8 @@ class AppSettings {
     this.lastBackupAt,
     this.autoLocalBackupEnabled = false,
     this.language = AppLanguage.en,
+    this.lockTimeoutMinutes = 0,
+    this.activePinProfileName,
   });
 
   final ThemePreference theme;
@@ -57,6 +59,10 @@ class AppSettings {
   final bool autoLocalBackupEnabled;
   final AppLanguage language;
 
+  /// Minutes the app may stay unlocked in the background (0 = lock at once).
+  final int lockTimeoutMinutes;
+  final String? activePinProfileName;
+
   AppSettings copyWith({
     ThemePreference? theme,
     bool? notificationsEnabled,
@@ -67,6 +73,8 @@ class AppSettings {
     DateTime? lastBackupAt,
     bool? autoLocalBackupEnabled,
     AppLanguage? language,
+    int? lockTimeoutMinutes,
+    String? activePinProfileName,
   }) {
     return AppSettings(
       theme: theme ?? this.theme,
@@ -79,6 +87,8 @@ class AppSettings {
       autoLocalBackupEnabled:
           autoLocalBackupEnabled ?? this.autoLocalBackupEnabled,
       language: language ?? this.language,
+      lockTimeoutMinutes: lockTimeoutMinutes ?? this.lockTimeoutMinutes,
+      activePinProfileName: activePinProfileName ?? this.activePinProfileName,
     );
   }
 }

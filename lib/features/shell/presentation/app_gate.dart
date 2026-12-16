@@ -26,6 +26,7 @@ class AppGate extends ConsumerStatefulWidget {
 class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   bool _recurringProcessed = false;
   String? _pendingRoute;
+  DateTime? _pausedAt;
   StreamSubscription<String>? _shortcutSub;
 
   Future<void> _processRecurringOnce() async {
@@ -103,15 +104,30 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final settings = ref.read(appSettingsProvider).value;
     if (state == AppLifecycleState.resumed) {
       unawaited(WidgetService.updateWidgetIfPossible());
       _consumePendingRoute();
+      if (settings?.pinEnabled == true && _pausedAt != null) {
+        final timeout = settings!.lockTimeoutMinutes;
+        if (timeout > 0 &&
+            DateTime.now().difference(_pausedAt!) >=
+                Duration(minutes: timeout)) {
+          ref.read(appLockProvider.notifier).lock();
+        }
+        _pausedAt = null;
+      }
+      return;
     }
-    final pinEnabled = ref.read(appSettingsProvider).value?.pinEnabled ?? false;
-    if (!pinEnabled) return;
+    if (settings?.pinEnabled != true) return;
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      ref.read(appLockProvider.notifier).lock();
+      final timeout = settings!.lockTimeoutMinutes;
+      if (timeout <= 0) {
+        ref.read(appLockProvider.notifier).lock();
+      } else {
+        _pausedAt ??= DateTime.now();
+      }
     }
   }
 

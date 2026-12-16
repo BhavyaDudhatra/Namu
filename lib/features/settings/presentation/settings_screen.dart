@@ -17,6 +17,7 @@ import '../../../core/services/excel_export_service.dart';
 import '../../../core/services/encrypted_backup_service.dart';
 import '../../../core/services/excel_import_service.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/services/security_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_date.dart';
 import '../../../shared/models/app_settings.dart';
@@ -1174,9 +1175,217 @@ class _SecurityCard extends ConsumerWidget {
             ),
             secondary: const Icon(Icons.fingerprint_rounded),
           ),
+          if (settings.pinEnabled) ...[
+            Divider(height: 1, color: AppColors.lineColor(context)),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.timer_outlined),
+              title: const Text('Lock timeout'),
+              subtitle: Text(_timeoutLabel(settings.lockTimeoutMinutes)),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              enabled: !busy,
+              onTap: busy ? null : () => _pickLockTimeout(context, ref),
+            ),
+            Divider(height: 1, color: AppColors.lineColor(context)),
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 4),
+              child: Row(
+                children: [
+                  Text(
+                    'PIN profiles',
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: busy ? null : () => _addProfile(context, ref),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add profile'),
+                  ),
+                ],
+              ),
+            ),
+            ..._profileTiles(context, ref),
+          ],
         ],
       ),
     );
+  }
+
+  String _timeoutLabel(int minutes) => switch (minutes) {
+    0 => 'Immediately when app closes',
+    1 => 'After 1 minute in background',
+    _ => 'After $minutes minutes in background',
+  };
+
+  String _profileSubtitle(PinProfile profile) {
+    final active =
+        settings.activePinProfileName != null &&
+        profile.name == settings.activePinProfileName;
+    return active
+        ? 'Active now'
+        : 'Tap to switch is not needed — any PIN unlocks';
+  }
+
+  List<Widget> _profileTiles(BuildContext context, WidgetRef ref) {
+    final profiles =
+        ref.watch(pinProfilesProvider).value ?? const <PinProfile>[];
+    return [
+      for (final profile in profiles)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.lock_outline_rounded),
+          title: Text(profile.displayName),
+          subtitle: Text(_profileSubtitle(profile)),
+          trailing: PopupMenuButton<String>(
+            enabled: !busy,
+            tooltip: 'Profile options',
+            onSelected: (value) {
+              if (value == 'rename') {
+                _renameProfile(context, ref, profile);
+              } else if (value == 'delete') {
+                _deleteProfile(context, ref, profile);
+              }
+            },
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: 'rename', child: Text('Rename')),
+              PopupMenuItem(value: 'delete', child: Text('Delete profile')),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Future<void> _pickLockTimeout(BuildContext context, WidgetRef ref) async {
+    const options = [0, 1, 5, 15, 30];
+    final picked = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Lock timeout'),
+        children: [
+          for (final minutes in options)
+            ListTile(
+              leading: Icon(
+                settings.lockTimeoutMinutes == minutes
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_unchecked_rounded,
+              ),
+              title: Text(_timeoutLabel(minutes)),
+              onTap: () => Navigator.pop(context, minutes),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    await ref.read(appSettingsProvider.notifier).setLockTimeoutMinutes(picked);
+  }
+
+  Future<String?> _askText(
+    BuildContext context, {
+    required String title,
+    required String label,
+    String initial = '',
+    bool obscure = false,
+    bool numeric = false,
+  }) async {
+    final controller = TextEditingController(text: initial);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          obscureText: obscure,
+          keyboardType: numeric ? TextInputType.number : TextInputType.text,
+          maxLength: numeric ? 6 : 40,
+          decoration: InputDecoration(labelText: label),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    return result;
+  }
+
+  Future<void> _addProfile(BuildContext context, WidgetRef ref) async {
+    if (!context.mounted) return;
+    final name = await _askText(
+      context,
+      title: 'New PIN profile',
+      label: 'Profile name',
+    );
+    if (name == null || name.isEmpty || !context.mounted) return;
+    final pin = await _askText(
+      context,
+      title: 'Set PIN for $name',
+      label: '4–6 digit PIN',
+      obscure: true,
+      numeric: true,
+    );
+    if (pin == null || pin.length < 4 || !context.mounted) {
+      if (context.mounted) {
+        showAppSnackBar(context, 'PIN must be 4–6 digits.', error: true);
+      }
+      return;
+    }
+    await run('Adding PIN profile…', () async {
+      await SecurityService.instance.addProfile(name, pin);
+      ref.read(dataRevisionProvider.notifier).bump();
+    });
+  }
+
+  Future<void> _renameProfile(
+    BuildContext context,
+    WidgetRef ref,
+    PinProfile profile,
+  ) async {
+    final name = await _askText(
+      context,
+      title: 'Rename profile',
+      label: 'Profile name',
+      initial: profile.name,
+    );
+    if (name == null || name.isEmpty || !context.mounted) return;
+    await run('Renaming profile…', () async {
+      await SecurityService.instance.renameProfile(profile.id, name);
+      ref.read(dataRevisionProvider.notifier).bump();
+      await ref.read(appSettingsProvider.notifier).reload();
+    });
+  }
+
+  Future<void> _deleteProfile(
+    BuildContext context,
+    WidgetRef ref,
+    PinProfile profile,
+  ) async {
+    final profiles =
+        ref.read(pinProfilesProvider).value ?? const <PinProfile>[];
+    final isLast = profiles.length <= 1;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Delete profile "${profile.displayName}"?',
+      message: isLast
+          ? 'This is the only PIN profile. Deleting it turns the app PIN off.'
+          : 'This PIN will no longer unlock NAMU. Other profiles keep working.',
+      confirmLabel: 'Delete profile',
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
+    );
+    if (!confirmed || !context.mounted) return;
+    await run('Deleting profile…', () async {
+      await SecurityService.instance.removeProfile(profile.id);
+      ref.read(dataRevisionProvider.notifier).bump();
+      await ref.read(appSettingsProvider.notifier).reload();
+    });
   }
 }
 

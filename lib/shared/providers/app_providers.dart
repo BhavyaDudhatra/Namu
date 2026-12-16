@@ -196,6 +196,15 @@ final appSettingsProvider =
       AppSettingsNotifier.new,
     );
 
+final pinProfilesProvider = FutureProvider<List<PinProfile>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  try {
+    return await SecurityService.instance.profiles();
+  } catch (_) {
+    return const [];
+  }
+});
+
 class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
   @override
   Future<AppSettings> build() async {
@@ -221,6 +230,14 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
       autoLocalBackupEnabled:
           (values[AppConstants.settingAutoLocalBackup] ?? '0') == '1',
       language: AppLanguage.fromCode(values[AppConstants.settingLanguage]),
+      lockTimeoutMinutes:
+          int.tryParse(values[AppConstants.settingLockTimeoutMinutes] ?? '') ??
+          0,
+      activePinProfileName:
+          (values[AppConstants.settingActivePinProfile]?.trim().isNotEmpty ==
+              true)
+          ? values[AppConstants.settingActivePinProfile]
+          : null,
     );
   }
 
@@ -298,7 +315,31 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     ref.read(appLockProvider.notifier).unlock();
   }
 
-  Future<bool> verifyPin(String pin) => SecurityService.instance.verifyPin(pin);
+  Future<bool> verifyPin(String pin) async {
+    final profile = await SecurityService.instance.verifyPinProfile(pin);
+    if (profile != null) {
+      await setActivePinProfile(profile.name);
+    }
+    return profile != null;
+  }
+
+  Future<void> setActivePinProfile(String name) async {
+    final current = _current;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(activePinProfileName: name));
+    await ref
+        .read(settingsRepositoryProvider)
+        .set(AppConstants.settingActivePinProfile, name);
+  }
+
+  Future<void> setLockTimeoutMinutes(int minutes) async {
+    final current = _current;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(lockTimeoutMinutes: minutes));
+    await ref
+        .read(settingsRepositoryProvider)
+        .set(AppConstants.settingLockTimeoutMinutes, '$minutes');
+  }
 
   Future<void> changePin(String newPin) async {
     await SecurityService.instance.setPin(newPin);
