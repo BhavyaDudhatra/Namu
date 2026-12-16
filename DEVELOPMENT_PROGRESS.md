@@ -35,8 +35,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `49db8a4` (`fix: repair garbled rupee symbol and font fallbacks`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 21 - Final Send/Receive obligation options (two-option UI)
 
