@@ -37,8 +37,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `7161af0` (`feat: add multiple currencies with live INR rates`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 22 - Fix rupee-symbol mojibake and font fallbacks
 
