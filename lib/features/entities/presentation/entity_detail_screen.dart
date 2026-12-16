@@ -1,6 +1,10 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/services/csv_service.dart';
 import '../../../core/services/excel_export_service.dart';
 import '../../../core/services/pdf_export_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -108,6 +112,20 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
                 child: _MenuRow(
                   icon: Icons.picture_as_pdf_outlined,
                   label: 'Export PDF statement',
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'csv',
+                child: _MenuRow(
+                  icon: Icons.table_view_outlined,
+                  label: 'Export CSV',
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'merge',
+                child: _MenuRow(
+                  icon: Icons.merge_rounded,
+                  label: 'Merge duplicate…',
                 ),
               ),
               PopupMenuItem(
@@ -247,6 +265,12 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
         break;
       case 'pdf':
         await _exportPdf(ledger);
+        break;
+      case 'csv':
+        await _exportCsv(ledger);
+        break;
+      case 'merge':
+        await _mergeDuplicate(ledger);
         break;
       case 'archive':
         await _setArchived(ledger, true);
@@ -504,6 +528,119 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
     } catch (error) {
       if (mounted) {
         showAppSnackBar(context, 'PDF failed: $error', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportCsv(EntityLedger ledger) async {
+    if (_busy) return;
+    final period = await _pickStatementPeriod();
+    if (period == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final all = await _loadTransactions();
+      final transactions = filterTransactionsByPeriod(
+        all,
+        period.start,
+        period.end,
+      );
+      final csv = CsvService.transactionsToCsv(transactions);
+      if (!mounted) return;
+      await showExportOptions(
+        context,
+        bytes: Uint8List.fromList(utf8.encode(csv)),
+        fileName: 'NAMU_${_safeName(ledger.entity.displayName)}_statement.csv',
+        mimeType: 'text/csv',
+        title: 'Entity CSV export',
+        subtitle:
+            '${ledger.entity.displayName} · ${transactions.length} entries'
+            '${period.label == null ? '' : ' · ${period.label}'}',
+      );
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(context, 'CSV export failed: $error', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _mergeDuplicate(EntityLedger source) async {
+    if (_busy) return;
+    final sourceId = source.entity.id;
+    if (sourceId == null) return;
+    final candidates = await ref.read(allEntityLedgersProvider.future);
+    if (!mounted) return;
+    final others = candidates
+        .where((l) => l.entity.id != sourceId && !l.entity.isArchived)
+        .toList();
+    if (others.isEmpty) {
+      showAppSnackBar(context, 'No other entity to merge into.', error: true);
+      return;
+    }
+    final target = await showModalBottomSheet<EntityLedger>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text('Merge into which entity?'),
+              subtitle: Text(
+                'All entries move there. This entity is then removed.',
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final candidate in others)
+                    ListTile(
+                      leading: const Icon(Icons.person_outline_rounded),
+                      title: Text(candidate.entity.displayName),
+                      subtitle: Text('${candidate.transactionCount} entries'),
+                      onTap: () => Navigator.pop(context, candidate),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final targetId = target?.entity.id;
+    if (target == null || targetId == null || !mounted) return;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Merge "${source.entity.displayName}"?',
+      message:
+          'Every entry of "${source.entity.displayName}" will move to '
+          '"${target.entity.displayName}", unique phone numbers will be '
+          'kept, and "${source.entity.displayName}" will be removed. '
+          'The target balance and opening balance stay as they are. '
+          'This cannot be undone.',
+      confirmLabel: 'Merge entities',
+      destructive: true,
+      icon: Icons.merge_rounded,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(entityRepositoryProvider)
+          .mergeEntities(sourceId: sourceId, targetId: targetId);
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (!mounted) return;
+      showAppSnackBar(context, 'Merged into "${target.entity.displayName}".');
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(context, 'Could not merge: $error', error: true);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

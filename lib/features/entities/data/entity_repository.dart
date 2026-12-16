@@ -53,6 +53,107 @@ class EntityRepository {
     });
   }
 
+  /// Merges [sourceId] into [targetId] without losing history: transactions
+  /// (including trashed), templates, recurring rules, reminders, phones and
+  /// activity logs move to the target; empty target fields are filled from
+  /// the source; the source row is then deleted. Opening balance and type
+  /// stay with the target (merging them would double-count). Allocations
+  /// reference transactions, so settlements survive untouched.
+  Future<void> mergeEntities({
+    required int sourceId,
+    required int targetId,
+  }) async {
+    if (sourceId == targetId) {
+      throw ArgumentError('Choose a different entity to merge into.');
+    }
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      final sourceRows = await txn.query(
+        'entities',
+        where: 'id = ?',
+        whereArgs: [sourceId],
+      );
+      final targetRows = await txn.query(
+        'entities',
+        where: 'id = ?',
+        whereArgs: [targetId],
+      );
+      if (sourceRows.isEmpty || targetRows.isEmpty) {
+        throw ArgumentError('Entity not found for merging.');
+      }
+      final source = LedgerEntity.fromMap(sourceRows.first);
+      final target = LedgerEntity.fromMap(targetRows.first);
+
+      String? fill(String? current, String? replacement) =>
+          (current != null && current.trim().isNotEmpty)
+          ? current
+          : replacement;
+      String? mergedNotes;
+      final targetNotes = target.notes?.trim() ?? '';
+      final sourceNotes = source.notes?.trim() ?? '';
+      if (targetNotes.isEmpty) {
+        mergedNotes = source.notes;
+      } else if (sourceNotes.isNotEmpty && !targetNotes.contains(sourceNotes)) {
+        mergedNotes = '$targetNotes\n---\n$sourceNotes';
+      } else {
+        mergedNotes = target.notes;
+      }
+
+      await txn.update(
+        'entities',
+        {
+          'phone': fill(target.phone, source.phone),
+          'email': fill(target.email, source.email),
+          'address': fill(target.address, source.address),
+          'notes': mergedNotes,
+          'group_id': target.groupId ?? source.groupId,
+          'credit_limit_paise':
+              target.creditLimitPaise ?? source.creditLimitPaise,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [targetId],
+      );
+
+      await txn.rawUpdate(
+        'UPDATE transactions SET entity_id = ? WHERE entity_id = ?',
+        [targetId, sourceId],
+      );
+      await txn.rawUpdate(
+        'UPDATE transaction_templates SET entity_id = ? WHERE entity_id = ?',
+        [targetId, sourceId],
+      );
+      await txn.rawUpdate(
+        'UPDATE recurring_rules SET entity_id = ? WHERE entity_id = ?',
+        [targetId, sourceId],
+      );
+      await txn.rawUpdate(
+        'UPDATE reminders SET entity_id = ? WHERE entity_id = ?',
+        [targetId, sourceId],
+      );
+      await txn.rawUpdate(
+        'UPDATE activity_logs SET entity_id = ? WHERE entity_id = ?',
+        [targetId, sourceId],
+      );
+      // Move unique phones (INSERT OR IGNORE respects UNIQUE(entity, phone)).
+      await txn.rawInsert(
+        'INSERT OR IGNORE INTO entity_phones (entity_id, phone, label, position) '
+        'SELECT ?, phone, label, position + 1000 FROM entity_phones '
+        'WHERE entity_id = ?',
+        [targetId, sourceId],
+      );
+
+      await txn.delete('entities', where: 'id = ?', whereArgs: [sourceId]);
+      await _activity.log(
+        action: 'entity.merged',
+        entityId: targetId,
+        description:
+            'Merged "${source.displayName}" into "${target.displayName}"',
+        executor: txn,
+      );
+    });
+  }
+
   Future<void> setArchived(int id, bool archived) async {
     final db = await _database.database;
     await db.transaction((txn) async {

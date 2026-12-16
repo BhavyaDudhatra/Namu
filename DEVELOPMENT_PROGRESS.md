@@ -5,10 +5,37 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v13**
 - Analyzer: clean
-- Test suite: **142/142 passing**
+- Test suite: **145/145 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 25 - Safe entity merge and per-entity CSV export
+
+**Implemented features**
+
+- Merge duplicate entities (entity menu > Merge duplicate…): transactions (including trashed),
+  templates, recurring rules, reminders, phones and activity history move to the target entity;
+  empty target fields are filled from the source, notes are combined, unique phones are kept,
+  and settlements survive because allocations reference transactions. The target's type/opening
+  balance are kept to avoid double-counting, and the source row is deleted only after the move.
+  Invalid merges (same entity, missing entity) are rejected.
+- Per-entity CSV export from the entity menu, using the same period picker as Excel/PDF
+  statements. Duplicate-entry warnings, remaining-balance preview in the transaction form,
+  biometric lock, and home-screen shortcuts/widget from earlier batches were re-verified
+  as already present.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `145/145 passed` (3 new tests: merge moves + settlements preserved,
+  merge guards, per-entity CSV scoping).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 24 - Entity groups and multiple phone numbers
 
