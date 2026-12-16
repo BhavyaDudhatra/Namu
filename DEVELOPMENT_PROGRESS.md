@@ -30,8 +30,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `c5358f2` (`feat: add app-lock timeout and multiple PIN profiles`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 25 - Safe entity merge and per-entity CSV export
 
