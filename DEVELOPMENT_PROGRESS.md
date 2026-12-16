@@ -36,8 +36,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `c1fb163` (`feat: use exact two-option send and receive obligation choices`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 20 - Phase 5D (accessibility semantics)
 
