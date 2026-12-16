@@ -24,6 +24,7 @@ class EntityListScreen extends ConsumerStatefulWidget {
 class _EntityListScreenState extends ConsumerState<EntityListScreen> {
   final TextEditingController _search = TextEditingController();
   EntityType? _type;
+  int? _groupId;
   bool _includeArchived = false;
 
   @override
@@ -38,7 +39,9 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
       type: _type,
       includeArchived: _includeArchived,
       query: _search.text.trim(),
+      groupId: _groupId,
     );
+    final groups = ref.watch(entityGroupsProvider).value ?? const [];
     final ledgers = ref.watch(entityListProvider(args));
     final strings = AppStrings.of(
       ref.watch(appSettingsProvider).value?.language,
@@ -131,6 +134,15 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
                     onTap: () =>
                         setState(() => _includeArchived = !_includeArchived),
                   ),
+                  for (final group in groups)
+                    _FilterChip(
+                      label: group.displayName,
+                      icon: Icons.group_outlined,
+                      selected: _groupId == group.id,
+                      onTap: () => setState(
+                        () => _groupId = _groupId == group.id ? null : group.id,
+                      ),
+                    ),
                 ],
               ),
             ),

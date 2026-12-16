@@ -159,13 +159,25 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
               AppCard(
                 child: Column(
                   children: [
-                    DetailRow(
-                      label: 'Phone',
-                      icon: Icons.phone_outlined,
-                      value: entity.phone?.trim().isNotEmpty == true
-                          ? entity.phone!
-                          : 'Not provided',
-                    ),
+                    if (entity.groupName != null)
+                      DetailRow(
+                        label: 'Group',
+                        icon: Icons.group_outlined,
+                        value: entity.groupName!,
+                      ),
+                    if (entity.allPhones.isEmpty)
+                      const DetailRow(
+                        label: 'Phone',
+                        icon: Icons.phone_outlined,
+                        value: 'Not provided',
+                      )
+                    else
+                      for (var i = 0; i < entity.allPhones.length; i++)
+                        DetailRow(
+                          label: i == 0 ? 'Phone' : 'Phone ${i + 1}',
+                          icon: Icons.phone_outlined,
+                          value: entity.allPhones[i],
+                        ),
                     DetailRow(
                       label: 'Email',
                       icon: Icons.mail_outline_rounded,

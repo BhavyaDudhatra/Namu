@@ -3,12 +3,36 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v12**
+- Database schema: **v13**
 - Analyzer: clean
-- Test suite: **137/137 passing**
+- Test suite: **142/142 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 24 - Entity groups and multiple phone numbers
+
+**Implemented features**
+
+- Entity groups (schema v13): preset Family/Friends/Customers/Suppliers plus custom groups,
+  assignable in the entity form (with inline group creation), filterable in the entity list,
+  and shown on entity profiles. Groups are backed up/restored with the ledger.
+- Multiple phone numbers per entity: dynamic phone fields in the form, stored in
+  `entity_phones`, searched by any number, mirrored from the legacy primary phone on migration,
+  and displayed on the profile. The primary `phone` column remains the first number for
+  compatibility.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `142/142 passed` (5 new tests: preset seeding, group assignment/filter,
+  multi-number storage/search/update, legacy phone, v12->v13 migration).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 23 - Multiple currencies (INR default, live rates)
 

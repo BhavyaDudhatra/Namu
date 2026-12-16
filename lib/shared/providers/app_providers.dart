@@ -449,22 +449,25 @@ class EntityListArgs {
     this.type,
     this.includeArchived = false,
     this.query = '',
+    this.groupId,
   });
 
   final EntityType? type;
   final bool includeArchived;
   final String query;
+  final int? groupId;
 
   @override
   bool operator ==(Object other) {
     return other is EntityListArgs &&
         other.type == type &&
         other.includeArchived == includeArchived &&
-        other.query == query;
+        other.query == query &&
+        other.groupId == groupId;
   }
 
   @override
-  int get hashCode => Object.hash(type, includeArchived, query);
+  int get hashCode => Object.hash(type, includeArchived, query, groupId);
 }
 
 final entityListProvider =
@@ -479,6 +482,7 @@ final entityListProvider =
             type: args.type,
             includeArchived: args.includeArchived,
             search: args.query,
+            groupId: args.groupId,
           );
     });
 
@@ -492,6 +496,11 @@ final allEntityLedgersProvider = FutureProvider<List<EntityLedger>>((
 final activeEntitiesProvider = FutureProvider<List<EntityLedger>>((ref) async {
   ref.watch(dataRevisionProvider);
   return ref.watch(entityRepositoryProvider).getLedgers(includeArchived: false);
+});
+
+final entityGroupsProvider = FutureProvider<List<EntityGroup>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(entityRepositoryProvider).groups();
 });
 
 final entityLedgerProvider = FutureProvider.family<EntityLedger?, int>((

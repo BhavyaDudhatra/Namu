@@ -22,7 +22,8 @@ class EntityFormScreen extends ConsumerStatefulWidget {
 class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
-  late final TextEditingController _phone;
+  final List<TextEditingController> _phones = [];
+  int? _groupId;
   late final TextEditingController _email;
   late final TextEditingController _address;
   late final TextEditingController _notes;
@@ -42,7 +43,11 @@ class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
     _type = entity?.type ?? EntityType.person;
     _openingType = entity?.openingBalanceType ?? OpeningBalanceType.none;
     _name = TextEditingController(text: entity?.name ?? '');
-    _phone = TextEditingController(text: entity?.phone ?? '');
+    _groupId = entity?.groupId;
+    final existingPhones = entity?.allPhones ?? const <String>[];
+    for (final phone in existingPhones.isEmpty ? [''] : existingPhones) {
+      _phones.add(TextEditingController(text: phone));
+    }
     _email = TextEditingController(text: entity?.email ?? '');
     _address = TextEditingController(text: entity?.address ?? '');
     _notes = TextEditingController(text: entity?.notes ?? '');
@@ -61,13 +66,81 @@ class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
   @override
   void dispose() {
     _name.dispose();
-    _phone.dispose();
+    for (final controller in _phones) {
+      controller.dispose();
+    }
     _email.dispose();
     _address.dispose();
     _notes.dispose();
     _openingAmount.dispose();
     _creditLimit.dispose();
     super.dispose();
+  }
+
+  Widget _groupField(BuildContext context) {
+    final groups =
+        ref.watch(entityGroupsProvider).value ?? const <EntityGroup>[];
+    return Row(
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<int?>(
+            initialValue: _groupId,
+            decoration: const InputDecoration(
+              labelText: 'Group (optional)',
+              prefixIcon: Icon(Icons.group_outlined, size: 20),
+            ),
+            items: [
+              const DropdownMenuItem<int?>(
+                value: null,
+                child: Text('No group'),
+              ),
+              for (final group in groups)
+                DropdownMenuItem<int?>(
+                  value: group.id,
+                  child: Text(group.displayName),
+                ),
+            ],
+            onChanged: (value) => setState(() => _groupId = value),
+          ),
+        ),
+        TextButton(onPressed: _createGroup, child: const Text('New group')),
+      ],
+    );
+  }
+
+  Future<void> _createGroup() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('New group'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(
+            labelText: 'Group name',
+            hintText: 'e.g. Family, Customers',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final clean = name?.trim() ?? '';
+    if (clean.isEmpty || !mounted) return;
+    final id = await ref.read(entityRepositoryProvider).createGroup(clean);
+    ref.read(dataRevisionProvider.notifier).bump();
+    if (mounted) setState(() => _groupId = id);
   }
 
   Future<void> _save() async {
@@ -92,11 +165,21 @@ class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
           ? null
           : Money.parseToPaise(_creditLimit.text);
       final existing = widget.entity;
+      final phoneValues = <String>[];
+      final seenPhones = <String>{};
+      for (final controller in _phones) {
+        final clean = controller.text.trim();
+        if (clean.isNotEmpty && seenPhones.add(clean)) {
+          phoneValues.add(clean);
+        }
+      }
       final entity = LedgerEntity(
         id: existing?.id,
         type: _type,
         name: _name.text.trim(),
-        phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
+        phone: phoneValues.isEmpty ? null : phoneValues.first,
+        phones: phoneValues,
+        groupId: _groupId,
         email: _email.text.trim().isEmpty ? null : _email.text.trim(),
         address: _address.text.trim().isEmpty ? null : _address.text.trim(),
         notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
@@ -190,19 +273,51 @@ class _EntityFormScreenState extends ConsumerState<EntityFormScreen> {
                 validator: Validators.name,
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.next,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-() ]')),
-                  LengthLimitingTextInputFormatter(20),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'Phone (optional)',
-                  prefixIcon: Icon(Icons.phone_outlined, size: 20),
+              _groupField(context),
+              const SizedBox(height: 12),
+              for (var i = 0; i < _phones.length; i++) ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _phones[i],
+                        keyboardType: TextInputType.phone,
+                        textInputAction: TextInputAction.next,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'[0-9+\-() ]'),
+                          ),
+                          LengthLimitingTextInputFormatter(20),
+                        ],
+                        decoration: InputDecoration(
+                          labelText: i == 0
+                              ? 'Phone (optional)'
+                              : 'Phone ${i + 1} (optional)',
+                          prefixIcon: const Icon(
+                            Icons.phone_outlined,
+                            size: 20,
+                          ),
+                        ),
+                        validator: Validators.phone,
+                      ),
+                    ),
+                    if (_phones.length > 1)
+                      IconButton(
+                        tooltip: 'Remove phone',
+                        onPressed: () => setState(() {
+                          _phones.removeAt(i).dispose();
+                        }),
+                        icon: const Icon(Icons.remove_circle_outline_rounded),
+                      ),
+                  ],
                 ),
-                validator: Validators.phone,
+                const SizedBox(height: 8),
+              ],
+              TextButton.icon(
+                onPressed: () =>
+                    setState(() => _phones.add(TextEditingController())),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add another phone'),
               ),
               const SizedBox(height: 12),
               TextFormField(

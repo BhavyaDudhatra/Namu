@@ -33,6 +33,8 @@ class RestoreResult {
     this.recurringOccurrences = 0,
     this.templates = 0,
     this.payableAllocations = 0,
+    this.entityGroups = 0,
+    this.entityPhones = 0,
     required this.preRestoreBackupPath,
   });
 
@@ -47,6 +49,8 @@ class RestoreResult {
   final int recurringOccurrences;
   final int templates;
   final int payableAllocations;
+  final int entityGroups;
+  final int entityPhones;
   final String? preRestoreBackupPath;
 }
 
@@ -80,6 +84,11 @@ class BackupService {
     final tables = <String, List<Map<String, Object?>>>{
       'profiles': await db.query('profiles', orderBy: 'id ASC'),
       'entities': await db.query('entities', orderBy: 'id ASC'),
+      'entity_groups': await db.query('entity_groups', orderBy: 'id ASC'),
+      'entity_phones': await db.query(
+        'entity_phones',
+        orderBy: 'entity_id ASC, position ASC, id ASC',
+      ),
       'transactions': await db.query('transactions', orderBy: 'id ASC'),
       'attachments': await db.query('attachments', orderBy: 'id ASC'),
       'reminders': await db.query('reminders', orderBy: 'id ASC'),
@@ -149,6 +158,8 @@ class BackupService {
 
     final counts = <String, int>{
       'entities': tables['entities']!.length,
+      'entityGroups': tables['entity_groups']!.length,
+      'entityPhones': tables['entity_phones']!.length,
       'transactions': tables['transactions']!.length,
       'attachments': archivedFiles,
       'reminders': tables['reminders']!.length,
@@ -340,7 +351,9 @@ class BackupService {
     final tables = <String, List<Map<String, Object?>>>{};
     for (final key in const [
       'profiles',
+      'entity_groups',
       'entities',
+      'entity_phones',
       'transactions',
       'attachments',
       'reminders',
@@ -413,6 +426,7 @@ class BackupService {
     }
 
     await db.transaction((txn) async {
+      await txn.delete('entity_phones');
       await txn.delete('template_tags');
       await txn.delete('transaction_templates');
       await txn.delete('recurring_occurrences');
@@ -428,6 +442,7 @@ class BackupService {
       await txn.delete('categories');
       await txn.delete('payment_modes');
       await txn.delete('entities');
+      await txn.delete('entity_groups');
       await txn.delete('activity_logs');
       await txn.delete('profiles');
       await txn.delete('settings');
@@ -444,8 +459,14 @@ class BackupService {
       for (final row in tables['payment_modes']!) {
         await _insertRestored(txn, 'payment_modes', row);
       }
+      for (final row in tables['entity_groups']!) {
+        await _insertRestored(txn, 'entity_groups', row);
+      }
       for (final row in tables['entities']!) {
         await _insertRestored(txn, 'entities', row);
+      }
+      for (final row in tables['entity_phones']!) {
+        await _insertRestored(txn, 'entity_phones', row);
       }
       for (final row in tables['transaction_templates']!) {
         await _insertRestored(txn, 'transaction_templates', row);
@@ -522,6 +543,8 @@ class BackupService {
       recurringOccurrences: tables['recurring_occurrences']!.length,
       templates: tables['transaction_templates']!.length,
       payableAllocations: tables['payable_allocations']!.length,
+      entityGroups: tables['entity_groups']!.length,
+      entityPhones: tables['entity_phones']!.length,
       preRestoreBackupPath: safetyPath,
     );
   }

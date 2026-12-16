@@ -16,6 +16,9 @@ class LedgerEntity {
     this.openingBalancePaise = 0,
     this.openingBalanceType = OpeningBalanceType.none,
     this.creditLimitPaise,
+    this.groupId,
+    this.groupName,
+    this.phones = const [],
     this.isArchived = false,
     required this.createdAt,
     required this.updatedAt,
@@ -36,6 +39,24 @@ class LedgerEntity {
   /// Optional recoverable-outstanding ceiling. NULL means no configured limit.
   /// Non-recoverable expenses never consume this limit.
   final int? creditLimitPaise;
+
+  /// Optional group (Family, Friends, Customers, Suppliers, or custom).
+  final int? groupId;
+  final String? groupName;
+
+  /// Additional phone numbers beyond the primary [phone] column, in order.
+  final List<String> phones;
+
+  /// Every reachable number: stored extras first-class, primary included.
+  List<String> get allPhones {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final value in [...phones, ?phone]) {
+      final clean = value.trim();
+      if (clean.isNotEmpty && seen.add(clean)) result.add(clean);
+    }
+    return result;
+  }
 
   final bool isArchived;
   final DateTime createdAt;
@@ -62,6 +83,9 @@ class LedgerEntity {
     int? openingBalancePaise,
     OpeningBalanceType? openingBalanceType,
     int? creditLimitPaise,
+    int? groupId,
+    String? groupName,
+    List<String>? phones,
     bool? isArchived,
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -84,6 +108,9 @@ class LedgerEntity {
       creditLimitPaise: clearCreditLimit
           ? null
           : (creditLimitPaise ?? this.creditLimitPaise),
+      groupId: groupId ?? this.groupId,
+      groupName: groupName ?? this.groupName,
+      phones: phones ?? this.phones,
       isArchived: isArchived ?? this.isArchived,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -102,6 +129,7 @@ class LedgerEntity {
       'opening_balance_paise': openingBalancePaise,
       'opening_balance_type': openingBalanceType.name,
       'credit_limit_paise': creditLimitPaise,
+      'group_id': groupId,
       'is_archived': isArchived ? 1 : 0,
       'created_at': createdAt.toUtc().toIso8601String(),
       'updated_at': updatedAt.toUtc().toIso8601String(),
@@ -123,6 +151,10 @@ class LedgerEntity {
       creditLimitPaise: (storedLimit == null || storedLimit <= 0)
           ? null
           : storedLimit,
+      groupId: (map['group_id'] as num?)?.toInt(),
+      groupName: (map['group_name'] as String?)?.trim().isNotEmpty == true
+          ? (map['group_name'] as String).trim()
+          : null,
       isArchived: ((map['is_archived'] as num?)?.toInt() ?? 0) == 1,
       createdAt:
           DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??
@@ -285,4 +317,39 @@ class EntityLedger {
   bool get isSettled => outstandingPaise == 0;
 
   int get totalVolumePaise => totalSentPaise + totalReceivedPaise;
+}
+
+/// A named grouping for entities (Family, Friends, Customers, Suppliers…).
+class EntityGroup {
+  const EntityGroup({
+    required this.id,
+    required this.name,
+    this.colorValue,
+    required this.createdAt,
+  });
+
+  final int id;
+  final String name;
+  final int? colorValue;
+  final DateTime createdAt;
+
+  String get displayName => name.trim().isEmpty ? 'Unnamed group' : name.trim();
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'name': name.trim(),
+    'color_value': colorValue,
+    'created_at': createdAt.toUtc().toIso8601String(),
+  };
+
+  factory EntityGroup.fromMap(Map<String, Object?> map) {
+    return EntityGroup(
+      id: (map['id'] as num?)?.toInt() ?? 0,
+      name: (map['name'] as String?) ?? '',
+      colorValue: (map['color_value'] as num?)?.toInt(),
+      createdAt:
+          DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??
+          DateTime.now(),
+    );
+  }
 }

@@ -102,8 +102,32 @@ class AppDatabase {
         credit_limit_paise INTEGER
           CHECK (credit_limit_paise IS NULL OR credit_limit_paise >= 0),
         is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        group_id INTEGER REFERENCES entity_groups (id)
+          ON UPDATE CASCADE ON DELETE SET NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE entity_groups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        color_value INTEGER,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE entity_phones (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_id INTEGER NOT NULL,
+        phone TEXT NOT NULL,
+        label TEXT,
+        position INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(entity_id, phone),
+        FOREIGN KEY (entity_id) REFERENCES entities (id)
+          ON UPDATE CASCADE ON DELETE CASCADE
       )
     ''');
 
@@ -353,6 +377,10 @@ class AppDatabase {
     await db.execute(
       'CREATE INDEX idx_entities_credit_limit ON entities (credit_limit_paise)',
     );
+    await db.execute('CREATE INDEX idx_entities_group ON entities (group_id)');
+    await db.execute(
+      'CREATE INDEX idx_entity_phones_entity ON entity_phones (entity_id)',
+    );
     await db.execute(
       'CREATE INDEX idx_transactions_entity ON transactions (entity_id)',
     );
@@ -450,6 +478,25 @@ class AppDatabase {
       'name': '',
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
+    await seedEntityGroups(db);
+  }
+
+  /// Preset entity groups, inserted idempotently by name.
+  static Future<void> seedEntityGroups(DatabaseExecutor db) async {
+    const presets = <String, int>{
+      'Family': 0xFF0E7C66,
+      'Friends': 0xFF3478B8,
+      'Customers': 0xFFC9A227,
+      'Suppliers': 0xFFB84F38,
+    };
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final entry in presets.entries) {
+      await db.insert('entity_groups', {
+        'name': entry.key,
+        'color_value': entry.value,
+        'created_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
   }
 
   /// Sequential schema migrations. Every future version gets one case.
@@ -763,6 +810,56 @@ class AppDatabase {
             );
           }
           break;
+        case 12:
+          // Entity groups + multiple phones are additive. Existing phones
+          // stay in the primary column and are mirrored into entity_phones.
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS entity_groups (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              color_value INTEGER,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          if (await _tableExists(db, 'entities') &&
+              !await _columnExists(db, 'entities', 'group_id')) {
+            await db.execute(
+              'ALTER TABLE entities ADD COLUMN group_id INTEGER '
+              'REFERENCES entity_groups (id) ON UPDATE CASCADE ON DELETE SET NULL',
+            );
+          }
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS entity_phones (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              entity_id INTEGER NOT NULL,
+              phone TEXT NOT NULL,
+              label TEXT,
+              position INTEGER NOT NULL DEFAULT 0,
+              UNIQUE(entity_id, phone),
+              FOREIGN KEY (entity_id) REFERENCES entities (id)
+                ON UPDATE CASCADE ON DELETE CASCADE
+            )
+          ''');
+          if (await _tableExists(db, 'entities') &&
+              await _columnExists(db, 'entities', 'group_id')) {
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_entities_group '
+              'ON entities (group_id)',
+            );
+          }
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_entity_phones_entity '
+            'ON entity_phones (entity_id)',
+          );
+          await seedEntityGroups(db);
+          if (await _tableExists(db, 'entities')) {
+            await db.execute('''
+              INSERT OR IGNORE INTO entity_phones (entity_id, phone, position)
+              SELECT id, phone, 0 FROM entities
+              WHERE phone IS NOT NULL AND TRIM(phone) != ''
+            ''');
+          }
+          break;
         default:
           break;
       }
@@ -799,6 +896,7 @@ class AppDatabase {
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('entity_phones');
       await txn.delete('template_tags');
       await txn.delete('transaction_templates');
       await txn.delete('recurring_occurrences');
@@ -814,6 +912,7 @@ class AppDatabase {
       await txn.delete('categories');
       await txn.delete('payment_modes');
       await txn.delete('entities');
+      await txn.delete('entity_groups');
       await txn.delete('activity_logs');
       await txn.delete('settings');
       await txn.delete('profiles');

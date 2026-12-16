@@ -19,6 +19,7 @@ class EntityRepository {
     final db = await _database.database;
     return db.transaction<int>((txn) async {
       final id = await txn.insert('entities', entity.toMap());
+      await _replacePhones(txn, id, entity.allPhones);
       await _activity.log(
         action: 'entity.created',
         entityId: id,
@@ -42,6 +43,7 @@ class EntityRepository {
         where: 'id = ?',
         whereArgs: [id],
       );
+      await _replacePhones(txn, id, entity.allPhones);
       await _activity.log(
         action: 'entity.updated',
         entityId: id,
@@ -113,16 +115,134 @@ class EntityRepository {
     });
   }
 
+  // ------------------------------------------------------------------ phones
+
+  static Future<void> _replacePhones(
+    DatabaseExecutor executor,
+    int entityId,
+    List<String> phones,
+  ) async {
+    await executor.delete(
+      'entity_phones',
+      where: 'entity_id = ?',
+      whereArgs: [entityId],
+    );
+    final seen = <String>{};
+    var position = 0;
+    for (final raw in phones) {
+      final clean = raw.trim();
+      if (clean.isEmpty || !seen.add(clean)) continue;
+      await executor.insert('entity_phones', {
+        'entity_id': entityId,
+        'phone': clean,
+        'position': position++,
+      });
+    }
+  }
+
+  Future<List<String>> phonesForEntity(int entityId) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'entity_phones',
+      columns: ['phone'],
+      where: 'entity_id = ?',
+      whereArgs: [entityId],
+      orderBy: 'position ASC, id ASC',
+    );
+    return rows
+        .map((row) => (row['phone'] as String?)?.trim() ?? '')
+        .where((phone) => phone.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  Future<EntityLedger> _attachPhones(
+    EntityLedger ledger,
+    DatabaseExecutor db,
+  ) async {
+    final id = ledger.entity.id;
+    if (id == null) return ledger;
+    final rows = await db.query(
+      'entity_phones',
+      columns: ['phone'],
+      where: 'entity_id = ?',
+      whereArgs: [id],
+      orderBy: 'position ASC, id ASC',
+    );
+    final phones = rows
+        .map((row) => (row['phone'] as String?)?.trim() ?? '')
+        .where((phone) => phone.isNotEmpty)
+        .toList(growable: false);
+    return EntityLedger(
+      entity: ledger.entity.copyWith(phones: phones),
+      totalSentPaise: ledger.totalSentPaise,
+      recoverableSentPaise: ledger.recoverableSentPaise,
+      totalReceivedPaise: ledger.totalReceivedPaise,
+      transactionCount: ledger.transactionCount,
+      allocatedRepaymentPaise: ledger.allocatedRepaymentPaise,
+      repayableReceivedPaise: ledger.repayableReceivedPaise,
+      allocatedPayableRepaymentPaise: ledger.allocatedPayableRepaymentPaise,
+      lastTransactionDate: ledger.lastTransactionDate,
+    );
+  }
+
+  // ------------------------------------------------------------------ groups
+
+  Future<List<EntityGroup>> groups() async {
+    final db = await _database.database;
+    await AppDatabase.seedEntityGroups(db);
+    final rows = await db.query(
+      'entity_groups',
+      orderBy: 'name COLLATE NOCASE ASC, id ASC',
+    );
+    return rows.map(EntityGroup.fromMap).toList(growable: false);
+  }
+
+  Future<EntityGroup?> groupByName(String name) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'entity_groups',
+      where: 'name = ? COLLATE NOCASE',
+      whereArgs: [name.trim()],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return EntityGroup.fromMap(rows.first);
+  }
+
+  Future<int> createGroup(String name) async {
+    final clean = name.trim();
+    if (clean.isEmpty) throw ArgumentError('Group name cannot be empty.');
+    final existing = await groupByName(clean);
+    if (existing != null) return existing.id;
+    final db = await _database.database;
+    final color = 0xFF000000 | (clean.hashCode & 0x00FFFFFF);
+    return db.transaction<int>((txn) async {
+      final id = await txn.insert('entity_groups', {
+        'name': clean,
+        'color_value': color,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      });
+      await _activity.log(
+        action: 'entity_group.created',
+        description: 'Created entity group "$clean"',
+        executor: txn,
+      );
+      return id;
+    });
+  }
+
   Future<EntityLedger?> getLedger(int id) async {
     final rows = await _ledgerQuery(extraWhere: 'e.id = ?', args: [id]);
     if (rows.isEmpty) return null;
-    return _mapLedger(rows.first);
+    final db = await _database.database;
+    return _attachPhones(_mapLedger(rows.first), db);
   }
 
   Future<List<EntityLedger>> getLedgers({
     EntityType? type,
     bool includeArchived = true,
     String? search,
+    int? groupId,
   }) async {
     final where = <String>[];
     final args = <Object?>[];
@@ -133,13 +253,20 @@ class EntityRepository {
       where.add('e.type = ?');
       args.add(type.name);
     }
+    if (groupId != null) {
+      where.add('e.group_id = ?');
+      args.add(groupId);
+    }
     final trimmed = search?.trim();
     if (trimmed != null && trimmed.isNotEmpty) {
       where.add(
         '(e.name LIKE ? COLLATE NOCASE OR e.phone LIKE ? '
-        'OR e.email LIKE ? COLLATE NOCASE)',
+        'OR e.email LIKE ? COLLATE NOCASE '
+        'OR EXISTS (SELECT 1 FROM entity_phones ep '
+        'WHERE ep.entity_id = e.id AND ep.phone LIKE ?))',
       );
       final like = '%$trimmed%';
+      args.add(like);
       args.add(like);
       args.add(like);
       args.add(like);
@@ -148,7 +275,12 @@ class EntityRepository {
       extraWhere: where.isEmpty ? null : where.join(' AND '),
       args: args,
     );
-    return rows.map(_mapLedger).toList();
+    final db = await _database.database;
+    final result = <EntityLedger>[];
+    for (final row in rows) {
+      result.add(await _attachPhones(_mapLedger(row), db));
+    }
+    return result;
   }
 
   Future<List<EntityLedger>> getAllLedgers() => getLedgers();
@@ -160,7 +292,8 @@ class EntityRepository {
       limit: 1,
     );
     if (rows.isEmpty) return null;
-    return _mapLedger(rows.first);
+    final db = await _database.database;
+    return _attachPhones(_mapLedger(rows.first), db);
   }
 
   Future<int> transactionCount(int entityId) async {
@@ -204,7 +337,7 @@ class EntityRepository {
     final whereSql = extraWhere == null ? '' : 'WHERE $extraWhere';
     final limitSql = limit == null ? '' : 'LIMIT $limit';
     return db.rawQuery('''
-      SELECT e.*,
+      SELECT e.*, g.name AS group_name,
         COALESCE(SUM(CASE WHEN t.transaction_type = 'send'
           THEN t.amount_paise ELSE 0 END), 0) AS total_sent_paise,
         COALESCE(SUM(CASE WHEN t.transaction_type = 'send' AND t.is_recoverable = 1
@@ -234,6 +367,7 @@ class EntityRepository {
         COUNT(t.id) AS transaction_count,
         MAX(t.transaction_date) AS last_transaction_date
       FROM entities e
+      LEFT JOIN entity_groups g ON g.id = e.group_id
       LEFT JOIN transactions t ON t.entity_id = e.id AND t.deleted_at IS NULL
       $whereSql
       GROUP BY e.id
