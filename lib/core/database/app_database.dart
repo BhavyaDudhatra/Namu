@@ -158,6 +158,11 @@ class AppDatabase {
         -- Trash: NULL = live. Non-null timestamps move the row to trash
         -- without deleting its allocations or attachment files.
         deleted_at TEXT,
+        -- Multi-currency: amount_paise is always canonical INR paise.
+        -- Foreign entries also keep the original amount + rate snapshot.
+        currency_code TEXT NOT NULL DEFAULT 'INR',
+        original_amount_minor INTEGER,
+        currency_rate_micro INTEGER,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities (id)
@@ -371,6 +376,9 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_transactions_deleted ON transactions (deleted_at)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_transactions_currency ON transactions (currency_code)',
     );
     await db.execute(
       'CREATE INDEX idx_transactions_category ON transactions (category_id)',
@@ -732,6 +740,26 @@ class AppDatabase {
             await db.execute(
               'CREATE INDEX IF NOT EXISTS idx_transactions_deleted '
               'ON transactions (deleted_at)',
+            );
+          }
+          break;
+        case 11:
+          // Multi-currency is additive: existing rows are INR with a null
+          // original amount/rate, so every balance is unchanged.
+          if (await _tableExists(db, 'transactions') &&
+              !await _columnExists(db, 'transactions', 'currency_code')) {
+            await db.execute(
+              "ALTER TABLE transactions ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'INR'",
+            );
+            await db.execute(
+              'ALTER TABLE transactions ADD COLUMN original_amount_minor INTEGER',
+            );
+            await db.execute(
+              'ALTER TABLE transactions ADD COLUMN currency_rate_micro INTEGER',
+            );
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_transactions_currency '
+              'ON transactions (currency_code)',
             );
           }
           break;

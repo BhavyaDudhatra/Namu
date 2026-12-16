@@ -9,6 +9,7 @@ import '../../features/entities/data/entity_repository.dart';
 import '../../features/transactions/data/organization_repository.dart';
 import '../../features/transactions/data/payment_mode_repository.dart';
 import '../../features/transactions/data/transaction_repository.dart';
+import 'finance_service.dart';
 import '../utils/app_date.dart';
 import '../utils/money.dart';
 
@@ -130,6 +131,37 @@ class ExcelImportService {
                 fallback: false,
               )
             : false;
+        final currencyRaw = _value(row, map['currency']).trim().toUpperCase();
+        final currencyCode = currencyRaw.isEmpty ? 'INR' : currencyRaw;
+        int? originalAmountMinor;
+        int? currencyRateMicro;
+        if (currencyCode != 'INR') {
+          final originalMajor = double.tryParse(
+            _value(row, map['original amount']).replaceAll(',', '').trim(),
+          );
+          final inrPerMajor = double.tryParse(
+            _value(row, map['exchange rate']).replaceAll(',', '').trim(),
+          );
+          if (originalMajor == null || inrPerMajor == null) {
+            throw const FormatException(
+              'Original amount and exchange rate are required for foreign currency rows.',
+            );
+          }
+          originalAmountMinor = FinanceService.instance.toMinorUnits(
+            originalMajor,
+            currencyCode,
+          );
+          var minorFactor = 1;
+          for (
+            var i = 0;
+            i < FinanceService.minorUnitExponent(currencyCode);
+            i++
+          ) {
+            minorFactor *= 10;
+          }
+          currencyRateMicro = (inrPerMajor * 100 / minorFactor * 1000000)
+              .round();
+        }
         final amountPaise = _parseAmount(_value(row, map['amount']));
         if (amountPaise == null || amountPaise <= 0) {
           failed++;
@@ -207,6 +239,9 @@ class ExcelImportService {
           location,
           isRecoverable ? 1 : 0,
           isRepayable ? 1 : 0,
+          currencyCode,
+          originalAmountMinor ?? '',
+          currencyRateMicro ?? '',
           dueDate == null ? '' : AppDate.isoDate(dueDate),
           expectedReturnDate == null ? '' : AppDate.isoDate(expectedReturnDate),
         ].join('|');
@@ -230,6 +265,9 @@ class ExcelImportService {
           location: location.isEmpty ? null : location,
           isRecoverable: isRecoverable,
           isRepayable: isRepayable,
+          currencyCode: currencyCode,
+          originalAmountMinor: originalAmountMinor,
+          currencyRateMicro: currencyRateMicro,
           dueDate: dueDate,
           expectedReturnDate: expectedReturnDate,
           categoryId: categoryId,
@@ -308,6 +346,9 @@ class ExcelImportService {
       transaction.location ?? '',
       transaction.isRecoverable ? 1 : 0,
       transaction.isRepayable ? 1 : 0,
+      transaction.currencyCode,
+      transaction.originalAmountMinor ?? '',
+      transaction.currencyRateMicro ?? '',
       transaction.dueDate == null ? '' : AppDate.isoDate(transaction.dueDate!),
       transaction.expectedReturnDate == null
           ? ''

@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/services/finance_service.dart';
 import '../../../core/utils/app_date.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/models/enums.dart';
@@ -40,15 +41,22 @@ class TransactionRepository {
     String? location,
     bool isRecoverable = true,
     bool isRepayable = false,
+    String currencyCode = 'INR',
+    int? originalAmountMinor,
+    int? currencyRateMicro,
     DateTime? dueDate,
     DateTime? expectedReturnDate,
     int? categoryId,
     List<int> tagIds = const [],
     List<TransactionAttachment> attachments = const [],
   }) async {
-    if (amountPaise <= 0) {
-      throw ArgumentError('Transaction amount must be greater than zero.');
-    }
+    final code = currencyCode.trim().toUpperCase();
+    final effectivePaise = _effectiveInrPaise(
+      amountPaise: amountPaise,
+      currencyCode: code,
+      originalAmountMinor: originalAmountMinor,
+      currencyRateMicro: currencyRateMicro,
+    );
     final db = await _database.database;
     final now = DateTime.now().toUtc().toIso8601String();
     // "Recoverable" only applies to money sent; "repayable" only to receives.
@@ -63,7 +71,7 @@ class TransactionRepository {
       final id = await txn.insert('transactions', {
         'entity_id': entityId,
         'transaction_type': type.name,
-        'amount_paise': amountPaise,
+        'amount_paise': effectivePaise,
         'payment_mode': modeKey,
         'transaction_date': AppDate.isoDate(date),
         'transaction_time': time,
@@ -71,6 +79,9 @@ class TransactionRepository {
         'location': _emptyToNull(location),
         'is_recoverable': recoverable ? 1 : 0,
         'is_repayable': repayable ? 1 : 0,
+        'currency_code': code,
+        'original_amount_minor': code == 'INR' ? null : originalAmountMinor,
+        'currency_rate_micro': code == 'INR' ? null : currencyRateMicro,
         'due_date': !obligation || dueDate == null
             ? null
             : AppDate.isoDate(dueDate),
@@ -96,7 +107,7 @@ class TransactionRepository {
         entityId: entityId,
         transactionId: id,
         description:
-            '${type.label} ${_rupee(amountPaise)} (${paymentModeLabelFromKey(modeKey)})',
+            '${type.label} ${_rupee(effectivePaise)} (${paymentModeLabelFromKey(modeKey)})',
         executor: txn,
       );
       return id;
@@ -116,15 +127,22 @@ class TransactionRepository {
     String? location,
     bool isRecoverable = true,
     bool isRepayable = false,
+    String currencyCode = 'INR',
+    int? originalAmountMinor,
+    int? currencyRateMicro,
     DateTime? dueDate,
     DateTime? expectedReturnDate,
     int? categoryId,
     List<int> tagIds = const [],
     List<TransactionAttachment> attachments = const [],
   }) async {
-    if (amountPaise <= 0) {
-      throw ArgumentError('Transaction amount must be greater than zero.');
-    }
+    final code = currencyCode.trim().toUpperCase();
+    final effectivePaise = _effectiveInrPaise(
+      amountPaise: amountPaise,
+      currencyCode: code,
+      originalAmountMinor: originalAmountMinor,
+      currencyRateMicro: currencyRateMicro,
+    );
     final db = await _database.database;
     final now = DateTime.now().toUtc().toIso8601String();
     final recoverable = type == TransactionType.send ? isRecoverable : true;
@@ -149,7 +167,7 @@ class TransactionRepository {
         {
           'entity_id': entityId,
           'transaction_type': type.name,
-          'amount_paise': amountPaise,
+          'amount_paise': effectivePaise,
           'payment_mode': modeKey,
           'transaction_date': AppDate.isoDate(date),
           'transaction_time': time,
@@ -157,6 +175,9 @@ class TransactionRepository {
           'location': _emptyToNull(location),
           'is_recoverable': recoverable ? 1 : 0,
           'is_repayable': repayable ? 1 : 0,
+          'currency_code': code,
+          'original_amount_minor': code == 'INR' ? null : originalAmountMinor,
+          'currency_rate_micro': code == 'INR' ? null : currencyRateMicro,
           'due_date': !obligation || dueDate == null
               ? null
               : AppDate.isoDate(dueDate),
@@ -509,6 +530,10 @@ class TransactionRepository {
       );
       args.add(filter.tagId);
     }
+    if (filter.currencyCode != null) {
+      where.add('t.currency_code = ?');
+      args.add(filter.currencyCode!.toUpperCase());
+    }
     switch (filter.obligation) {
       case ObligationFilter.all:
         break;
@@ -659,6 +684,38 @@ class TransactionRepository {
   static String? _emptyToNull(String? value) {
     final trimmed = value?.trim();
     return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+  }
+
+  /// Canonical INR paise for storage. Foreign entries are converted from
+  /// their original minor amount using the entry-time rate snapshot.
+  static int _effectiveInrPaise({
+    required int amountPaise,
+    required String currencyCode,
+    int? originalAmountMinor,
+    int? currencyRateMicro,
+  }) {
+    if (currencyCode == 'INR') {
+      if (amountPaise <= 0) {
+        throw ArgumentError('Transaction amount must be greater than zero.');
+      }
+      return amountPaise;
+    }
+    if (originalAmountMinor == null ||
+        originalAmountMinor <= 0 ||
+        currencyRateMicro == null ||
+        currencyRateMicro <= 0) {
+      throw ArgumentError(
+        'Exchange rate unavailable for $currencyCode. Refresh rates and try again.',
+      );
+    }
+    final converted = FinanceService.instance.convertToInrPaise(
+      foreignMinorAmount: originalAmountMinor,
+      rateMicro: currencyRateMicro,
+    );
+    if (converted <= 0) {
+      throw ArgumentError('Transaction amount must be greater than zero.');
+    }
+    return converted;
   }
 
   static String _rupee(int paise) {

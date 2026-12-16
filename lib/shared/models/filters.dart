@@ -49,6 +49,7 @@ class TransactionFilter {
     this.maxAmountPaise,
     this.query = '',
     this.obligation = ObligationFilter.all,
+    this.currencyCode,
     this.sort = TransactionSort.newest,
   });
 
@@ -68,6 +69,7 @@ class TransactionFilter {
   final int? maxAmountPaise;
   final String query;
   final ObligationFilter obligation;
+  final String? currencyCode;
   final TransactionSort sort;
 
   int get activeCount {
@@ -86,6 +88,7 @@ class TransactionFilter {
     if (minAmountPaise != null) count++;
     if (maxAmountPaise != null) count++;
     if (obligation != ObligationFilter.all) count++;
+    if (currencyCode != null) count++;
     return count;
   }
 
@@ -106,6 +109,7 @@ class TransactionFilter {
     Object? maxAmountPaise = _unset,
     String? query,
     ObligationFilter? obligation,
+    Object? currencyCode = _unset,
     TransactionSort? sort,
   }) {
     return TransactionFilter(
@@ -141,6 +145,9 @@ class TransactionFilter {
           : maxAmountPaise as int?,
       query: query ?? this.query,
       obligation: obligation ?? this.obligation,
+      currencyCode: identical(currencyCode, _unset)
+          ? this.currencyCode
+          : currencyCode as String?,
       sort: sort ?? this.sort,
     );
   }

@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/services/attachment_service.dart';
+import '../../../core/services/currency_service.dart';
 import '../../../core/services/finance_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_date.dart';
@@ -66,6 +69,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   /// When receiving: is this borrowed money that must be repaid?
   bool _needToRepay = false;
 
+  String _currencyCode = 'INR';
+  int? _currencyRateMicro;
+  Map<String, double> _rates = CurrencyService.fallbackRates;
+  bool _ratesStale = true;
+
   DateTime? _dueDate;
   DateTime? _expectedReturnDate;
 
@@ -88,6 +96,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
   }
 
   Future<void> _initialize() async {
+    unawaited(_loadRates());
     if (widget.transactionId != null) {
       setState(() => _loading = true);
       try {
@@ -103,7 +112,16 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
             hour: int.tryParse(parts.first) ?? 0,
             minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
           );
-          _amount.text = Money.toInput(transaction.amountPaise);
+          _currencyCode = transaction.currencyCode;
+          _currencyRateMicro = transaction.currencyRateMicro;
+          _amount.text =
+              transaction.isForeignCurrency &&
+                  transaction.originalAmountMinor != null
+              ? _minorToInput(
+                  transaction.originalAmountMinor!,
+                  transaction.currencyCode,
+                )
+              : Money.toInput(transaction.amountPaise);
           _description.text = transaction.description ?? '';
           _location.text = transaction.location ?? '';
           _attachments = [...transaction.attachments];
@@ -143,7 +161,12 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       _paymentModeKey = draft.paymentModeKey;
       _date = draft.date;
       _time = _timeOfDayFromIso(draft.time) ?? TimeOfDay.now();
-      _amount.text = Money.toInput(draft.amountPaise);
+      _currencyCode = draft.currencyCode;
+      _currencyRateMicro = draft.currencyRateMicro;
+      _amount.text =
+          draft.currencyCode != 'INR' && draft.originalAmountMinor != null
+          ? _minorToInput(draft.originalAmountMinor!, draft.currencyCode)
+          : Money.toInput(draft.amountPaise);
       _description.text = draft.description ?? '';
       _location.text = draft.location ?? '';
       _expectReturn = draft.type == TransactionType.send && draft.isRecoverable;
@@ -185,6 +208,58 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     if (hour == null || minute == null) return null;
     if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
     return TimeOfDay(hour: hour, minute: minute);
+  }
+
+  static String _minorToInput(int minor, String code) {
+    if (FinanceService.minorUnitExponent(code) == 0) return minor.toString();
+    return Money.toInput(minor);
+  }
+
+  static int? _parseMinor(String raw, String code) {
+    if (FinanceService.minorUnitExponent(code) == 0) {
+      final cleaned = raw.trim().replaceAll(',', '').replaceAll(' ', '');
+      final value = int.tryParse(cleaned);
+      return (value == null || value <= 0) ? null : value;
+    }
+    return Money.parseToPaise(raw);
+  }
+
+  String _foreignPreview() {
+    final minor = _parseMinor(_amount.text, _currencyCode);
+    final rate = _rates[_currencyCode];
+    if (minor == null || rate == null) {
+      return 'Exchange rate unavailable for $_currencyCode.';
+    }
+    final converted = FinanceService.instance.convertToInrPaise(
+      foreignMinorAmount: minor,
+      rateMicro: CurrencyService.rateMicroFor(_currencyCode, _rates),
+    );
+    return '\u2248 ${Money.format(converted)} INR \u2022 '
+        '1 $_currencyCode = \u20B9${rate.toStringAsFixed(2)}'
+        '${_ratesStale ? ' (cached rates)' : ''}';
+  }
+
+  int? get _rateMicroNow {
+    if (_currencyCode == 'INR') return null;
+    try {
+      return CurrencyService.rateMicroFor(_currencyCode, _rates);
+    } catch (_) {
+      return _currencyRateMicro;
+    }
+  }
+
+  Future<void> _loadRates() async {
+    try {
+      final rates = await CurrencyService(ref.read(settingsRepositoryProvider))
+          .currentRates();
+      if (!mounted) return;
+      setState(() {
+        _rates = rates.inrPerUnit;
+        _ratesStale = rates.stale;
+      });
+    } catch (_) {
+      // Fallback rates remain in place; saving stays possible offline.
+    }
   }
 
   @override
@@ -637,10 +712,39 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
       );
       return;
     }
-    final amountPaise = Money.parseToPaise(_amount.text);
-    if (amountPaise == null) {
-      showAppSnackBar(context, 'Enter a valid amount.', error: true);
-      return;
+    final int amountPaise;
+    final int? originalAmountMinor;
+    final int? currencyRateMicro;
+    if (_currencyCode == 'INR') {
+      final parsed = Money.parseToPaise(_amount.text);
+      if (parsed == null) {
+        showAppSnackBar(context, 'Enter a valid amount.', error: true);
+        return;
+      }
+      amountPaise = parsed;
+      originalAmountMinor = null;
+      currencyRateMicro = null;
+    } else {
+      final minor = _parseMinor(_amount.text, _currencyCode);
+      final rate = _rateMicroNow;
+      if (minor == null || rate == null) {
+        showAppSnackBar(
+          context,
+          'Enter a valid amount or refresh exchange rates.',
+          error: true,
+        );
+        return;
+      }
+      amountPaise = FinanceService.instance.convertToInrPaise(
+        foreignMinorAmount: minor,
+        rateMicro: rate,
+      );
+      if (amountPaise <= 0) {
+        showAppSnackBar(context, 'Enter a valid amount.', error: true);
+        return;
+      }
+      originalAmountMinor = minor;
+      currencyRateMicro = rate;
     }
     if (!await _confirmDuplicateIfNeeded(entityId, amountPaise)) return;
     if (!await _confirmCreditLimitIfNeeded(entityId, amountPaise)) return;
@@ -676,6 +780,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           location: _location.text,
           isRecoverable: _expectReturn,
           isRepayable: _needToRepay,
+          currencyCode: _currencyCode,
+          originalAmountMinor: originalAmountMinor,
+          currencyRateMicro: currencyRateMicro,
           dueDate: _isObligationPrincipal ? _dueDate : null,
           expectedReturnDate: _isObligationPrincipal
               ? _expectedReturnDate
@@ -696,6 +803,9 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           location: _location.text,
           isRecoverable: _expectReturn,
           isRepayable: _needToRepay,
+          currencyCode: _currencyCode,
+          originalAmountMinor: originalAmountMinor,
+          currencyRateMicro: currencyRateMicro,
           dueDate: _isObligationPrincipal ? _dueDate : null,
           expectedReturnDate: _isObligationPrincipal
               ? _expectedReturnDate
@@ -778,7 +888,51 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              _AmountField(controller: _amount, type: _type),
+              Text(
+                'Currency',
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: AppColors.muted(context),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    for (final code in FinanceService.supportedCurrencies)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(
+                            '${Money.currencySymbols[code] ?? code} $code',
+                          ),
+                          selected: _currencyCode == code,
+                          onSelected: (_) =>
+                              setState(() => _currencyCode = code),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              _AmountField(
+                controller: _amount,
+                type: _type,
+                currencySymbol:
+                    Money.currencySymbols[_currencyCode] ?? _currencyCode,
+              ),
+              if (_currencyCode != 'INR') ...[
+                const SizedBox(height: 6),
+                Text(
+                  _foreignPreview(),
+                  style: TextStyle(
+                    color: AppColors.muted(context),
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
               if (_type == TransactionType.send) ...[
                 const SizedBox(height: 10),
                 ObligationOptions(
@@ -881,6 +1035,19 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               ),
               const SizedBox(height: 8),
               _EntitySelector(ledger: _selected, onTap: _pickEntity),
+              if (_selected != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Remaining: to get '
+                  '${Money.format(_selected!.recoverablePrincipalOutstandingPaise)}'
+                  ' \u2022 to repay ${Money.format(_selected!.payableOutstandingPaise)}'
+                  ' \u2022 net ${Money.format(_selected!.netBalancePaise, showSign: true)}',
+                  style: TextStyle(
+                    color: AppColors.muted(context),
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -1132,10 +1299,15 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
 }
 
 class _AmountField extends StatelessWidget {
-  const _AmountField({required this.controller, required this.type});
+  const _AmountField({
+    required this.controller,
+    required this.type,
+    this.currencySymbol = '\u20B9',
+  });
 
   final TextEditingController controller;
   final TransactionType type;
+  final String currencySymbol;
 
   @override
   Widget build(BuildContext context) {
@@ -1165,7 +1337,7 @@ class _AmountField extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Text(
-                '₹',
+                currencySymbol,
                 style: TextStyle(
                   color: color,
                   fontSize: 30,

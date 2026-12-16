@@ -136,6 +136,9 @@ class TransactionDraft {
     this.location,
     this.isRecoverable = true,
     this.isRepayable = false,
+    this.currencyCode = 'INR',
+    this.originalAmountMinor,
+    this.currencyRateMicro,
     this.dueDate,
     this.expectedReturnDate,
     this.categoryId,
@@ -154,6 +157,9 @@ class TransactionDraft {
   final String? location;
   final bool isRecoverable;
   final bool isRepayable;
+  final String currencyCode;
+  final int? originalAmountMinor;
+  final int? currencyRateMicro;
   final DateTime? dueDate;
   final DateTime? expectedReturnDate;
   final int? categoryId;
@@ -202,6 +208,9 @@ class TransactionDraft {
       isRepayable: transaction.type == TransactionType.receive
           ? transaction.isRepayable
           : false,
+      currencyCode: transaction.currencyCode,
+      originalAmountMinor: transaction.originalAmountMinor,
+      currencyRateMicro: transaction.currencyRateMicro,
       dueDate: transaction.dueDate,
       expectedReturnDate: transaction.expectedReturnDate,
       categoryId: transaction.categoryId,

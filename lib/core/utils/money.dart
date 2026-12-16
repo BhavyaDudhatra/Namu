@@ -38,6 +38,46 @@ class Money {
     return text;
   }
 
+  static const Map<String, String> currencySymbols = {
+    'INR': '\u20B9',
+    'USD': '\$',
+    'EUR': '\u20AC',
+    'GBP': '\u00A3',
+    'AED': 'AED ',
+    'JPY': '\u00A5',
+    'AUD': 'A\$',
+    'CAD': 'C\$',
+    'SGD': 'S\$',
+  };
+
+  /// Formats a minor-unit amount in its own currency (e.g. USD cents).
+  static String formatForCurrency(int minorAmount, String code) {
+    final exponent = _exponents[code.toUpperCase()] ?? 2;
+    final factor = exponent == 0
+        ? 1
+        : exponent == 2
+        ? 100
+        : 1000;
+    final value = minorAmount / factor;
+    final symbol = currencySymbols[code.toUpperCase()] ?? '$code ';
+    final formatted = exponent == 0
+        ? _plainInteger.format(minorAmount.abs())
+        : _plain.format(value.abs());
+    return '${minorAmount < 0 ? '-' : ''}$symbol$formatted';
+  }
+
+  static const Map<String, int> _exponents = {
+    'INR': 2,
+    'USD': 2,
+    'EUR': 2,
+    'GBP': 2,
+    'AED': 2,
+    'JPY': 0,
+    'AUD': 2,
+    'CAD': 2,
+    'SGD': 2,
+  };
+
   /// Formats paise without the currency symbol, e.g. `1,00,000.00`.
   static String formatPlain(int paise) => _plain.format(paise.abs() / 100);
 

@@ -1,3 +1,4 @@
+import 'finance_service.dart';
 import '../../shared/models/enums.dart';
 import '../../shared/models/ledger_transaction.dart';
 import '../utils/app_date.dart';
@@ -18,6 +19,9 @@ class CsvService {
         'Entity Type',
         'Transaction Type',
         'Amount (₹)',
+        'Currency',
+        'Original Amount',
+        'Exchange Rate',
         'Payment Mode',
         'Date',
         'Time',
@@ -38,6 +42,14 @@ class CsvService {
           t.entityType.label,
           t.type.label,
           (t.amountPaise / 100).toStringAsFixed(2),
+          t.currencyCode,
+          t.originalAmountMinor == null
+              ? ''
+              : (t.originalAmountMinor! / _minorFactor(t.currencyCode))
+                    .toStringAsFixed(
+                      FinanceService.minorUnitExponent(t.currencyCode),
+                    ),
+          _exchangeRate(t),
           t.paymentModeLabel,
           t.dateLabel,
           t.time,
@@ -55,6 +67,22 @@ class CsvService {
         ],
     ];
     return buildCsv(rows);
+  }
+
+  static int _minorFactor(String code) {
+    var factor = 1;
+    for (var i = 0; i < FinanceService.minorUnitExponent(code); i++) {
+      factor *= 10;
+    }
+    return factor;
+  }
+
+  static String _exchangeRate(LedgerTransaction t) {
+    final rateMicro = t.currencyRateMicro;
+    if (rateMicro == null || t.currencyCode == 'INR') return '';
+    final inrPerMajor =
+        rateMicro / 1000000 * _minorFactor(t.currencyCode) / 100;
+    return inrPerMajor.toStringAsFixed(4);
   }
 
   static String buildCsv(List<List<Object?>> rows) {

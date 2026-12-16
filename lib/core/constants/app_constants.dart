@@ -12,7 +12,7 @@ class AppConstants {
 
   /// SQLite database file name and schema version.
   static const String databaseName = 'namu.db';
-  static const int databaseVersion = 11;
+  static const int databaseVersion = 12;
 
   /// Documented backup format identifiers.
   static const String backupFormat = 'namu-backup';
@@ -45,6 +45,7 @@ class AppConstants {
   static const String settingSavedReportFilters = 'saved_report_filters';
   static const String settingAutoLocalBackup = 'auto_local_backup';
   static const String settingLanguage = 'language';
+  static const String settingCurrencyRates = 'currency_rates';
 
   /// Default local reminder notification time.
   static const String defaultReminderTime = '09:00';

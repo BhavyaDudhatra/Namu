@@ -12,6 +12,7 @@ import '../../../core/services/attachment_service.dart';
 import '../../../core/services/backup_service.dart';
 import '../../../core/services/csv_import_service.dart';
 import '../../../core/services/csv_service.dart';
+import '../../../core/services/currency_service.dart';
 import '../../../core/services/excel_export_service.dart';
 import '../../../core/services/encrypted_backup_service.dart';
 import '../../../core/services/excel_import_service.dart';
@@ -191,6 +192,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _DataCard(
                   settings: settings,
                   busy: _busy,
+                  onRefreshRates: _refreshRates,
                   onCreateBackup: _createBackup,
                   onRestore: _restoreBackup,
                   onCreateEncryptedBackup: _createEncryptedBackup,
@@ -287,6 +289,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       'Rescheduling reminders…',
       () => ref.read(appSettingsProvider.notifier).setReminderTime(value),
     );
+  }
+
+  Future<void> _refreshRates() async {
+    await _run('Updating exchange rates…', () async {
+      final rates = await CurrencyService(ref.read(settingsRepositoryProvider))
+          .currentRates(refresh: true);
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        rates.stale
+            ? 'Could not fetch live rates — using cached rates.'
+            : 'Exchange rates updated.',
+      );
+    });
   }
 
   Future<void> _createBackup() async {
@@ -1167,6 +1184,7 @@ class _DataCard extends StatelessWidget {
   const _DataCard({
     required this.settings,
     required this.busy,
+    required this.onRefreshRates,
     required this.onCreateBackup,
     required this.onRestore,
     required this.onCreateEncryptedBackup,
@@ -1182,6 +1200,7 @@ class _DataCard extends StatelessWidget {
 
   final AppSettings settings;
   final bool busy;
+  final VoidCallback onRefreshRates;
   final Future<void> Function() onCreateBackup;
   final Future<void> Function() onRestore;
   final Future<void> Function() onCreateEncryptedBackup;
@@ -1210,6 +1229,21 @@ class _DataCard extends StatelessWidget {
             ),
             value: settings.autoLocalBackupEnabled,
             onChanged: busy ? null : onAutoBackupChanged,
+          ),
+          Divider(height: 1, color: AppColors.lineColor(context)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.currency_exchange_rounded),
+            title: const Text('Exchange rates'),
+            subtitle: const Text(
+              'Live INR rates, cached on this device for offline use',
+            ),
+            trailing: IconButton(
+              tooltip: 'Refresh rates now',
+              onPressed: busy ? null : onRefreshRates,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+            enabled: !busy,
           ),
           Divider(height: 1, color: AppColors.lineColor(context)),
           ListTile(

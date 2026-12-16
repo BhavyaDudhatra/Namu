@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:excel/excel.dart';
 
+import '../../core/services/finance_service.dart';
 import '../../core/utils/app_date.dart';
 import '../../core/utils/money.dart';
 import '../../shared/models/enums.dart';
@@ -137,6 +138,9 @@ class ExcelExportService {
       'Entity Type',
       'Transaction Type',
       'Amount (₹)',
+      'Currency',
+      'Original Amount',
+      'Exchange Rate',
       'Payment Mode',
       'Date',
       'Time',
@@ -160,6 +164,19 @@ class ExcelExportService {
         TextCellValue(transaction.entityType.label),
         TextCellValue(transaction.type.label),
         DoubleCellValue(transaction.amountPaise / 100),
+        TextCellValue(transaction.currencyCode),
+        TextCellValue(
+          transaction.originalAmountMinor == null
+              ? ''
+              : (transaction.originalAmountMinor! /
+                        _minorFactor(transaction.currencyCode))
+                    .toStringAsFixed(
+                      FinanceService.minorUnitExponent(
+                        transaction.currencyCode,
+                      ),
+                    ),
+        ),
+        TextCellValue(_exchangeRateLabel(transaction)),
         TextCellValue(transaction.paymentModeLabel),
         TextCellValue(transaction.dateLabel),
         TextCellValue(transaction.time),
@@ -199,6 +216,9 @@ class ExcelExportService {
       12,
       16,
       16,
+      10,
+      15,
+      13,
       18,
       14,
       10,
@@ -534,6 +554,22 @@ class ExcelExportService {
       throw StateError('Excel encoder returned no data.');
     }
     return Uint8List.fromList(bytes);
+  }
+
+  static int _minorFactor(String code) {
+    var factor = 1;
+    for (var i = 0; i < FinanceService.minorUnitExponent(code); i++) {
+      factor *= 10;
+    }
+    return factor;
+  }
+
+  static String _exchangeRateLabel(LedgerTransaction transaction) {
+    final rateMicro = transaction.currencyRateMicro;
+    if (rateMicro == null || transaction.currencyCode == 'INR') return '';
+    final inrPerMajor =
+        rateMicro / 1000000 * _minorFactor(transaction.currencyCode) / 100;
+    return inrPerMajor.toStringAsFixed(4);
   }
 
   static String _nowLabel() {

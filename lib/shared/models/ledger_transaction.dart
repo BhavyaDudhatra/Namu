@@ -28,6 +28,9 @@ class LedgerTransaction {
     this.categoryId,
     this.categoryName,
     this.categoryColorValue,
+    this.currencyCode = 'INR',
+    this.originalAmountMinor,
+    this.currencyRateMicro,
     this.tags = const [],
     required this.createdAt,
     required this.updatedAt,
@@ -73,7 +76,19 @@ class LedgerTransaction {
   final int? categoryId;
   final String? categoryName;
   final int? categoryColorValue;
+
+  /// ISO code of the currency the amount was entered in. `amountPaise` is
+  /// always canonical INR paise; foreign entries also keep the original
+  /// minor amount and the rate snapshot used for conversion.
+  final String currencyCode;
+  final int? originalAmountMinor;
+
+  /// INR paise per foreign minor unit × 1e6 at entry time (null for INR).
+  final int? currencyRateMicro;
   final List<TransactionTag> tags;
+
+  bool get isForeignCurrency =>
+      currencyCode.toUpperCase() != 'INR' && originalAmountMinor != null;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -172,6 +187,9 @@ class LedgerTransaction {
       categoryId: categoryId,
       categoryName: categoryName,
       categoryColorValue: categoryColorValue,
+      currencyCode: currencyCode,
+      originalAmountMinor: originalAmountMinor,
+      currencyRateMicro: currencyRateMicro,
       tags: tags,
       createdAt: createdAt,
       updatedAt: updatedAt,
@@ -207,6 +225,13 @@ class LedgerTransaction {
       categoryId: (map['category_id'] as num?)?.toInt(),
       categoryName: map['category_name'] as String?,
       categoryColorValue: (map['category_color_value'] as num?)?.toInt(),
+      currencyCode:
+          ((map['currency_code'] as String?)?.trim().toUpperCase().isNotEmpty ==
+              true)
+          ? (map['currency_code'] as String).trim().toUpperCase()
+          : 'INR',
+      originalAmountMinor: (map['original_amount_minor'] as num?)?.toInt(),
+      currencyRateMicro: (map['currency_rate_micro'] as num?)?.toInt(),
       tags: tags,
       createdAt:
           DateTime.tryParse(map['created_at'] as String? ?? '')?.toLocal() ??

@@ -3,12 +3,42 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v11**
+- Database schema: **v12**
 - Analyzer: clean
-- Test suite: **128/128 passing**
+- Test suite: **137/137 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 23 - Multiple currencies (INR default, live rates)
+
+**Implemented features**
+
+- Transactions can be entered in USD, EUR, GBP, AED, JPY, AUD, CAD or SGD (INR remains the
+  default and canonical storage currency). Schema v12 adds `currency_code`,
+  `original_amount_minor` and a `currency_rate_micro` snapshot; `amount_paise` always stores
+  canonical INR paise converted at entry time, so every existing balance/report stays correct.
+- Live rates are fetched best-effort over HTTPS (no API key), cached on-device in settings,
+  and refreshed from Settings > Exchange rates; bundled fallback rates cover first use and
+  offline periods. The form shows the live INR equivalent while typing, and the remaining
+  balance for the chosen entity (to get / to repay / net) under the entity selector.
+- Currency filter in transaction filters; currency/original/rate columns in Excel, CSV and
+  PDF exports; Excel/CSV import parses them back. Templates store INR (foreign templates are
+  out of scope); Quick Repeat carries currency fields.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `137/137 passed` (9 new currency tests: conversion rounding, rate parsing,
+  cache fallback, foreign storage, filter, v11->v12 migration, backup preservation).
+- Live rate fetching itself needs a real device/network check:
+  `MANUAL_DEVICE_VERIFICATION_PENDING`.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 22 - Fix rupee-symbol mojibake and font fallbacks
 
