@@ -21,7 +21,7 @@ class AppConstants {
 
   /// Fixed currency (the product currently targets INR only).
   static const String currencyCode = 'INR';
-  static const String currencySymbol = 'â‚¹';
+  static const String currencySymbol = '\u20B9';
   static const String locale = 'en_IN';
 
   /// App-private folder names (relative to the application documents dir).
@@ -57,7 +57,7 @@ class AppConstants {
   static const int chartMonthCount = 6;
   static const int activityDayCount = 14;
 
-  /// Safety ceiling for a single amount entry: â‚¹99,99,99,999.99 (in paise).
+  /// Safety ceiling for a single amount entry: Rs. 99,99,99,999.99 (in paise).
   static const int maxAmountPaise = 999999999999;
 
   static const List<String> monthShortNames = [

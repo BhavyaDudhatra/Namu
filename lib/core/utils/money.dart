@@ -57,7 +57,7 @@ class Money {
   /// Returns `null` when the input is not a valid amount with up to two
   /// decimal places, is zero, or exceeds [AppConstants.maxAmountPaise].
   static int? parseToPaise(String raw, {bool allowZero = false}) {
-    var value = raw.trim().replaceAll(',', '').replaceAll('₹', '');
+    var value = raw.trim().replaceAll(',', '').replaceAll('\u20B9', '');
     value = value.replaceAll(' ', '');
     if (value.isEmpty) return null;
 

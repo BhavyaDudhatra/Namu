@@ -10,6 +10,34 @@
 
 ## Batches
 
+### Batch 22 - Fix rupee-symbol mojibake and font fallbacks
+
+**Implemented features**
+
+- Fixed garbled currency text: `AppConstants.currencySymbol` contained mojibake
+  (`â‚¹`, U+00E2 U+201A U+00B9) instead of `₹` (U+20B9), so every formatted amount showed
+  gibberish. It now uses the ASCII-safe `'\u20B9'` escape (verified at byte level), and
+  amount parsing strips the same escape. A repo-wide byte scan confirms no other file
+  contains mojibake sequences.
+- Theme now declares font fallbacks (`Noto Sans Devanagari`, `Noto Sans Gujarati`, `Roboto`)
+  after the bundled Latin Noto Sans, so ₹ and Hindi/Gujarati glyphs render consistently.
+- Segmented obligation labels no longer squeeze/overflow on narrow screens.
+- Rebuilt the arm64-v8a release APK at `build/app/outputs/apk/release/app-arm64-v8a-release.apk`.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `128/128 passed` (money tests now assert the real `₹` symbol), plus a
+  byte-level check that the source contains only the ASCII escape.
+- `flutter build apk --release --split-per-abi --no-pub`: succeeded; copied arm64 APK to
+  `build/app/outputs/apk/release/` with matching SHA-256.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
 ### Batch 21 - Final Send/Receive obligation options (two-option UI)
 
 **Implemented features**

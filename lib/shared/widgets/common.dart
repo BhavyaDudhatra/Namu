@@ -38,13 +38,19 @@ class ObligationOptions extends StatelessWidget {
           segments: [
             ButtonSegment<bool>(
               value: true,
-              label: Text(firstLabel),
-              icon: const Icon(Icons.check_rounded, size: 16),
+              label: Text(
+                firstLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             ButtonSegment<bool>(
               value: false,
-              label: Text(secondLabel),
-              icon: const Icon(Icons.check_rounded, size: 16),
+              label: Text(
+                secondLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ],
           selected: {firstSelected},

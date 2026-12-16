@@ -56,6 +56,11 @@ class AppTheme {
       brightness: brightness,
       colorScheme: scheme,
       fontFamily: 'NotoSans',
+      fontFamilyFallback: const [
+        'Noto Sans Devanagari',
+        'Noto Sans Gujarati',
+        'Roboto',
+      ],
       scaffoldBackgroundColor: isDark
           ? AppColors.darkBackground
           : AppColors.background,
@@ -67,6 +72,11 @@ class AppTheme {
           bodyColor: scheme.onSurface,
           displayColor: scheme.onSurface,
           fontFamily: 'NotoSans',
+          fontFamilyFallback: const [
+            'Noto Sans Devanagari',
+            'Noto Sans Gujarati',
+            'Roboto',
+          ],
         )
         .copyWith(
           displaySmall: base.textTheme.displaySmall?.copyWith(
