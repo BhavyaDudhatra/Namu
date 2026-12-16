@@ -48,7 +48,12 @@ class ShortcutService {
         ? uri.host
         : uri.path.replaceAll('/', '');
     return switch (candidate) {
-      'add' || 'search' || 'overdue' || 'entities' || 'home' => candidate,
+      'add' ||
+      'receive' ||
+      'search' ||
+      'overdue' ||
+      'entities' ||
+      'home' => candidate,
       _ => null,
     };
   }

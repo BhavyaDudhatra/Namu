@@ -5,10 +5,37 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v13**
 - Analyzer: clean
-- Test suite: **150/150 passing**
+- Test suite: **153/153 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 27 - In-form calculator and Receive quick shortcut
+
+**Implemented features**
+
+- Calculator inside transaction and template amount fields: keypad sheet with live preview
+  (+ − × ÷, parentheses, percent, backspace/clear) backed by a pure expression engine;
+  evaluations convert to integer minor units (paise/cents/yen) through the same currency
+  conversion path, so stored amounts stay exact. Invalid expressions and division by zero
+  are rejected in the preview.
+- Home-screen quick actions extended with a **Receive entry** shortcut and a Receive button
+  on the widget (both open the form pre-set to Receive). Existing Add/Search/Overdue
+  shortcuts and unlock-gated routing are unchanged.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `153/153 passed` (3 new calculator tests: precedence/parens/percent,
+  invalid-input rejection, keypad sheet returning minor units).
+- `flutter build apk --release --split-per-abi --no-pub`: succeeded; arm64 APK copied to
+  `build/app/outputs/apk/release/app-arm64-v8a-release.apk` (hash-verified).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 26 - App-lock timeout and multiple PIN profiles
 

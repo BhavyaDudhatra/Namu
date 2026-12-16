@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/services/finance_service.dart';
 import '../../../core/utils/app_date.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/transaction_template.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../../shared/widgets/calculator_sheet.dart';
 import '../../../shared/widgets/common.dart';
 import '../data/payment_mode_repository.dart';
 
@@ -162,9 +164,14 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Amount (INR)',
-                prefixText: '₹ ',
+                prefixText: '\u20B9 ',
+                suffixIcon: IconButton(
+                  tooltip: 'Calculator',
+                  onPressed: _openCalculator,
+                  icon: const Icon(Icons.calculate_outlined, size: 22),
+                ),
               ),
               validator: (value) {
                 final paise = Money.parseToPaise(value ?? '');
@@ -330,6 +337,16 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
       helpText: 'Default transaction time',
     );
     if (picked != null) setState(() => _time = picked);
+  }
+
+  Future<void> _openCalculator() async {
+    final minor = await showCalculatorSheet(
+      context,
+      toMinor: (major) => FinanceService.instance.toMinorUnits(major, 'INR'),
+      formatMinor: (value) => Money.format(value),
+    );
+    if (minor == null || !mounted) return;
+    setState(() => _amount.text = Money.toInput(minor));
   }
 
   Future<void> _save() async {

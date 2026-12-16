@@ -18,6 +18,7 @@ import '../../../shared/models/ledger_transaction.dart';
 import '../../../shared/models/organization.dart';
 import '../../../shared/models/transaction_template.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../../shared/widgets/calculator_sheet.dart';
 import '../../../shared/widgets/common.dart';
 import '../../entities/presentation/entity_form_screen.dart';
 import '../data/payment_mode_repository.dart';
@@ -246,6 +247,17 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
     } catch (_) {
       return _currencyRateMicro;
     }
+  }
+
+  Future<void> _openCalculator() async {
+    final minor = await showCalculatorSheet(
+      context,
+      toMinor: (major) =>
+          FinanceService.instance.toMinorUnits(major, _currencyCode),
+      formatMinor: (value) => Money.formatForCurrency(value, _currencyCode),
+    );
+    if (minor == null || !mounted) return;
+    setState(() => _amount.text = _minorToInput(minor, _currencyCode));
   }
 
   Future<void> _loadRates() async {
@@ -922,6 +934,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
                 type: _type,
                 currencySymbol:
                     Money.currencySymbols[_currencyCode] ?? _currencyCode,
+                onOpenCalculator: _openCalculator,
               ),
               if (_currencyCode != 'INR') ...[
                 const SizedBox(height: 6),
@@ -1303,11 +1316,13 @@ class _AmountField extends StatelessWidget {
     required this.controller,
     required this.type,
     this.currencySymbol = '\u20B9',
+    this.onOpenCalculator,
   });
 
   final TextEditingController controller;
   final TransactionType type;
   final String currencySymbol;
+  final VoidCallback? onOpenCalculator;
 
   @override
   Widget build(BuildContext context) {
@@ -1367,6 +1382,12 @@ class _AmountField extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onOpenCalculator != null)
+                IconButton(
+                  tooltip: 'Calculator',
+                  onPressed: onOpenCalculator,
+                  icon: const Icon(Icons.calculate_outlined, size: 22),
+                ),
             ],
           ),
         ],

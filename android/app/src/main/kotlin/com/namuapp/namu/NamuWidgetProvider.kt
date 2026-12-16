@@ -54,6 +54,7 @@ class NamuWidgetProvider : AppWidgetProvider() {
                 "To repay ${formatPaise(payable)}.",
         )
         views.setOnClickPendingIntent(R.id.widget_root, openPendingIntent(context, "namu://home"))
+        views.setOnClickPendingIntent(R.id.widget_receive, openPendingIntent(context, "namu://receive"))
         views.setOnClickPendingIntent(R.id.widget_add, openPendingIntent(context, "namu://add"))
         return views
     }

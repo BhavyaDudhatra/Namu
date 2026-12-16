@@ -22,6 +22,20 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/widget_receive"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="8dp"
+            android:background="#EDF3EF"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:text="Receive"
+            android:textColor="#0E7C66"
+            android:textSize="12sp" />
+
+        <TextView
             android:id="@+id/widget_add"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

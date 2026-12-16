@@ -7,6 +7,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/services/shortcut_service.dart';
 import '../../../core/services/widget_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/models/enums.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../security/presentation/lock_screen.dart';
@@ -86,6 +87,14 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
       case 'add':
         navigator.push(
           MaterialPageRoute(builder: (_) => const TransactionFormScreen()),
+        );
+      case 'receive':
+        navigator.push(
+          MaterialPageRoute(
+            builder: (_) => const TransactionFormScreen(
+              initialType: TransactionType.receive,
+            ),
+          ),
         );
       case 'search':
         navigator.push(

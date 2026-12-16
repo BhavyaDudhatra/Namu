@@ -7,4 +7,6 @@
     <string name="shortcut_search_long">Search NAMU</string>
     <string name="shortcut_overdue_short">Overdue</string>
     <string name="shortcut_overdue_long">Review overdue amounts</string>
+    <string name="shortcut_receive_short">Receive entry</string>
+    <string name="shortcut_receive_long">Record money received</string>
 </resources>
