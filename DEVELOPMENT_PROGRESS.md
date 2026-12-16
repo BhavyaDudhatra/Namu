@@ -34,8 +34,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `be44ad7` (`feat: add in-form calculator and Receive quick shortcut`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 26 - App-lock timeout and multiple PIN profiles
 
