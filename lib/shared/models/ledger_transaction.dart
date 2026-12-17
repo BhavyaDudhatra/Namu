@@ -34,6 +34,7 @@ class LedgerTransaction {
     this.tags = const [],
     required this.createdAt,
     required this.updatedAt,
+    this.syncId,
     this.deletedAt,
     this.attachments = const [],
   });
@@ -91,6 +92,10 @@ class LedgerTransaction {
       currencyCode.toUpperCase() != 'INR' && originalAmountMinor != null;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// Stable cross-device Transaction ID for shared-book sync. The integer
+  /// [id] is only a local key; this UUID is the identity other phones use.
+  final String? syncId;
 
   /// Non-null when this transaction is in trash (soft-deleted).
   final DateTime? deletedAt;
@@ -193,6 +198,7 @@ class LedgerTransaction {
       tags: tags,
       createdAt: createdAt,
       updatedAt: updatedAt,
+      syncId: syncId,
       deletedAt: deletedAt,
       attachments: attachments ?? this.attachments,
     );
@@ -241,6 +247,9 @@ class LedgerTransaction {
           DateTime.now(),
       deletedAt: DateTime.tryParse(map['deleted_at'] as String? ?? '')
           ?.toLocal(),
+      syncId: (map['sync_id'] as String?)?.trim().isNotEmpty == true
+          ? (map['sync_id'] as String).trim()
+          : null,
       attachments: attachments,
     );
   }

@@ -12,7 +12,7 @@ class AppConstants {
 
   /// SQLite database file name and schema version.
   static const String databaseName = 'namu.db';
-  static const int databaseVersion = 13;
+  static const int databaseVersion = 14;
 
   /// Documented backup format identifiers.
   static const String backupFormat = 'namu-backup';
@@ -49,6 +49,16 @@ class AppConstants {
   static const String settingActivePinProfile = 'active_pin_profile';
   static const String settingLanguage = 'language';
   static const String settingCurrencyRates = 'currency_rates';
+
+  /// Live shared-book sync keys (per-book settings; only the currently open
+  /// book's Wallet ID is stored here — see the sync feature).
+  static const String settingSyncWalletId = 'sync_wallet_id';
+  static const String settingSyncEnabled = 'sync_enabled';
+  static const String settingSyncSalt = 'sync_salt';
+  static const String settingSyncLastSyncedAt = 'sync_last_synced_at';
+
+  /// Secure-storage key prefix for shared-book passwords (one per Wallet ID).
+  static const String syncPasswordKeyPrefix = 'namu.sync.password.';
 
   /// Default local reminder notification time.
   static const String defaultReminderTime = '09:00';

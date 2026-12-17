@@ -16,6 +16,7 @@ class LedgerEntity {
     this.openingBalancePaise = 0,
     this.openingBalanceType = OpeningBalanceType.none,
     this.creditLimitPaise,
+    this.syncId,
     this.groupId,
     this.groupName,
     this.phones = const [],
@@ -39,6 +40,10 @@ class LedgerEntity {
   /// Optional recoverable-outstanding ceiling. NULL means no configured limit.
   /// Non-recoverable expenses never consume this limit.
   final int? creditLimitPaise;
+
+  /// Stable cross-device identity for shared-book sync (null until assigned
+  /// by the repository on create, or backfilled by the v14 migration).
+  final String? syncId;
 
   /// Optional group (Family, Friends, Customers, Suppliers, or custom).
   final int? groupId;
@@ -83,6 +88,7 @@ class LedgerEntity {
     int? openingBalancePaise,
     OpeningBalanceType? openingBalanceType,
     int? creditLimitPaise,
+    String? syncId,
     int? groupId,
     String? groupName,
     List<String>? phones,
@@ -108,6 +114,7 @@ class LedgerEntity {
       creditLimitPaise: clearCreditLimit
           ? null
           : (creditLimitPaise ?? this.creditLimitPaise),
+      syncId: syncId ?? this.syncId,
       groupId: groupId ?? this.groupId,
       groupName: groupName ?? this.groupName,
       phones: phones ?? this.phones,
@@ -129,6 +136,7 @@ class LedgerEntity {
       'opening_balance_paise': openingBalancePaise,
       'opening_balance_type': openingBalanceType.name,
       'credit_limit_paise': creditLimitPaise,
+      'sync_id': syncId,
       'group_id': groupId,
       'is_archived': isArchived ? 1 : 0,
       'created_at': createdAt.toUtc().toIso8601String(),
@@ -151,6 +159,9 @@ class LedgerEntity {
       creditLimitPaise: (storedLimit == null || storedLimit <= 0)
           ? null
           : storedLimit,
+      syncId: (map['sync_id'] as String?)?.trim().isNotEmpty == true
+          ? (map['sync_id'] as String).trim()
+          : null,
       groupId: (map['group_id'] as num?)?.toInt(),
       groupName: (map['group_name'] as String?)?.trim().isNotEmpty == true
           ? (map['group_name'] as String).trim()

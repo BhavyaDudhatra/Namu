@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../constants/app_constants.dart';
+import '../utils/sync_ids.dart';
 
 /// Owns the single SQLite connection for the app.
 ///
@@ -102,6 +103,9 @@ class AppDatabase {
         credit_limit_paise INTEGER
           CHECK (credit_limit_paise IS NULL OR credit_limit_paise >= 0),
         is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        -- Stable cross-device identity for shared-book sync (NULL on very
+        -- old rows until the v14 backfill assigns one).
+        sync_id TEXT,
         group_id INTEGER REFERENCES entity_groups (id)
           ON UPDATE CASCADE ON DELETE SET NULL,
         created_at TEXT NOT NULL,
@@ -187,6 +191,9 @@ class AppDatabase {
         currency_code TEXT NOT NULL DEFAULT 'INR',
         original_amount_minor INTEGER,
         currency_rate_micro INTEGER,
+        -- Stable cross-device Transaction ID for shared-book sync. This is
+        -- the global identity; the integer id above stays a local key.
+        sync_id TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities (id)
@@ -369,6 +376,20 @@ class AppDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE sync_tombstones (
+        sync_id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('entity', 'transaction')),
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute(
+      'CREATE UNIQUE INDEX idx_entities_sync_id ON entities (sync_id)',
+    );
+    await db.execute(
+      'CREATE UNIQUE INDEX idx_transactions_sync_id ON transactions (sync_id)',
+    );
     await db.execute('CREATE INDEX idx_entities_type ON entities (type)');
     await db.execute('CREATE INDEX idx_entities_name ON entities (name)');
     await db.execute(
@@ -860,11 +881,71 @@ class AppDatabase {
             ''');
           }
           break;
+        case 13:
+          // Sync identity is additive: every existing row keeps its local id
+          // and receives a fresh random sync_id, so balances and history are
+          // completely unchanged. Permanent deletions after this version are
+          // remembered in sync_tombstones so other devices learn of them.
+          for (final table in const ['entities', 'transactions']) {
+            if (await _tableExists(db, table) &&
+                !await _columnExists(db, table, 'sync_id')) {
+              await db.execute('ALTER TABLE $table ADD COLUMN sync_id TEXT');
+            }
+            if (await _tableExists(db, table)) {
+              final missing = await db.query(
+                table,
+                columns: ['id'],
+                where: 'sync_id IS NULL',
+              );
+              for (final row in missing) {
+                await db.update(
+                  table,
+                  {'sync_id': SyncIds.newSyncId()},
+                  where: 'id = ?',
+                  whereArgs: [row['id']],
+                );
+              }
+              await db.execute(
+                'CREATE UNIQUE INDEX IF NOT EXISTS idx_${table}_sync_id '
+                'ON $table (sync_id)',
+              );
+            }
+          }
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS sync_tombstones (
+              sync_id TEXT PRIMARY KEY,
+              kind TEXT NOT NULL CHECK (kind IN ('entity', 'transaction')),
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          break;
         default:
           break;
       }
       version++;
     }
+  }
+
+  /// Remembers a permanent deletion so shared-book sync can propagate it to
+  /// other devices (a hard-deleted row would otherwise just silently vanish
+  /// locally). No-op when the table is absent (very old test schemas).
+  static Future<void> recordTombstone(
+    DatabaseExecutor db,
+    String syncId,
+    String kind,
+    String updatedAtIso,
+  ) async {
+    if (syncId.trim().isEmpty) return;
+    final exists = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' "
+      "AND name = 'sync_tombstones'",
+    );
+    if (exists.isEmpty) return;
+    await db.insert('sync_tombstones', {
+      'sync_id': syncId,
+      'kind': kind,
+      'updated_at': updatedAtIso,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   static Future<bool> _tableExists(DatabaseExecutor db, String table) async {
@@ -896,6 +977,7 @@ class AppDatabase {
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('sync_tombstones');
       await txn.delete('entity_phones');
       await txn.delete('template_tags');
       await txn.delete('transaction_templates');

@@ -3,12 +3,45 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v13**
+- Database schema: **v14**
 - Analyzer: clean
-- Test suite: **156/156 passing**
-- App remains fully offline; all money is integer paise; all dates are local calendar dates.
+- Test suite: **164/164 passing**
+- App remains offline-first; live shared-book sync (Wallet ID + password via Firebase
+  Firestore) is opt-in per book. All money is integer paise; dates are local calendar dates.
 
 ## Batches
+
+### Batch 29A - Sync identity foundation (Transaction IDs, Wallet IDs, schema v14)
+
+**Implemented features**
+
+- **Stable Transaction IDs (and Entity IDs):** schema v14 adds a `sync_id` UUID to
+  `entities` and `transactions` (unique index, backfilled for existing rows; local
+  autoincrement IDs are untouched). Repositories assign IDs on create and preserve them
+  on update. This is the global identity shared-book sync matches on across phones.
+- `sync_tombstones` table records permanent deletions (purge / entity delete / merge
+  source) so shared devices can learn a row is gone instead of resurrecting it.
+- `SyncIds` utilities: UUIDv4 sync IDs and human-shareable Wallet IDs
+  (`XXXX-XXXX-XXXX`, unambiguous alphabet, forgiving normalization).
+- Firebase dependencies added (`firebase_core`, `cloud_firestore`, `firebase_auth`);
+  INTERNET permission declared (used only by opt-in sync and live currency rates).
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `164/164 passed` (Wallet ID format/normalization, UUID shape/uniqueness,
+  sync ID assignment/preservation, tombstone on purge, sync_id uniqueness).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
+### Batch 29B - Shared-book sync engine (Firestore, encrypted payloads, last-write-wins)
+
+- In progress: password-encrypted entity/transaction payloads in Firestore under a
+  Wallet ID, pull-then-push sync with per-record last-write-wins, share/join/stop flows.
 
 ### Batch 28 - Report wording fix and Quick-entry tile
 

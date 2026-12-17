@@ -4,6 +4,7 @@ import '../../../core/database/app_database.dart';
 import '../../../core/services/finance_service.dart';
 import '../../../core/utils/app_date.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/utils/sync_ids.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/filters.dart';
 import '../../../shared/models/ledger_transaction.dart';
@@ -89,6 +90,8 @@ class TransactionRepository {
             ? null
             : AppDate.isoDate(expectedReturnDate),
         'category_id': categoryId,
+        // Stable cross-device Transaction ID, assigned once at creation.
+        'sync_id': SyncIds.newSyncId(),
         'created_at': now,
         'updated_at': now,
       });
@@ -349,11 +352,20 @@ class TransactionRepository {
       final attachments = await _attachmentsWith(txn, id);
       final rows = await txn.query(
         'transactions',
-        columns: ['entity_id', 'deleted_at'],
+        columns: ['entity_id', 'deleted_at', 'sync_id'],
         where: 'id = ?',
         whereArgs: [id],
       );
       if (rows.isEmpty) return const <TransactionAttachment>[];
+      final purgedSyncId = (rows.first['sync_id'] as String?)?.trim();
+      if (purgedSyncId != null && purgedSyncId.isNotEmpty) {
+        await AppDatabase.recordTombstone(
+          txn,
+          purgedSyncId,
+          'transaction',
+          DateTime.now().toUtc().toIso8601String(),
+        );
+      }
       await txn.delete('transactions', where: 'id = ?', whereArgs: [id]);
       await _activity.log(
         action: 'transaction.purged',
@@ -376,6 +388,15 @@ class TransactionRepository {
       final all = <TransactionAttachment>[];
       for (final transaction in deleted) {
         all.addAll(await _attachmentsWith(txn, transaction.id));
+        final purgedSyncId = transaction.syncId?.trim();
+        if (purgedSyncId != null && purgedSyncId.isNotEmpty) {
+          await AppDatabase.recordTombstone(
+            txn,
+            purgedSyncId,
+            'transaction',
+            DateTime.now().toUtc().toIso8601String(),
+          );
+        }
         await txn.delete(
           'transactions',
           where: 'id = ?',

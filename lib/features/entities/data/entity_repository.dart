@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/utils/sync_ids.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/ledger_entity.dart';
 import '../../activity/data/activity_log_repository.dart';
@@ -17,9 +18,14 @@ class EntityRepository {
 
   Future<int> create(LedgerEntity entity) async {
     final db = await _database.database;
+    // Every entity gets a stable sync ID at birth so shared books can match
+    // it on other devices regardless of local autoincrement values.
+    final withSyncId = (entity.syncId == null || entity.syncId!.trim().isEmpty)
+        ? entity.copyWith(syncId: SyncIds.newSyncId())
+        : entity;
     return db.transaction<int>((txn) async {
-      final id = await txn.insert('entities', entity.toMap());
-      await _replacePhones(txn, id, entity.allPhones);
+      final id = await txn.insert('entities', withSyncId.toMap());
+      await _replacePhones(txn, id, withSyncId.allPhones);
       await _activity.log(
         action: 'entity.created',
         entityId: id,
@@ -37,12 +43,25 @@ class EntityRepository {
     if (id == null) throw ArgumentError('Entity id is required for updates.');
     final db = await _database.database;
     await db.transaction((txn) async {
-      await txn.update(
-        'entities',
-        entity.toMap()..remove('id'),
-        where: 'id = ?',
-        whereArgs: [id],
-      );
+      final values = entity.toMap()..remove('id');
+      // Never lose or silently change an entity's sync identity: keep the
+      // incoming value when present, otherwise retain the stored one.
+      if (entity.syncId == null || entity.syncId!.trim().isEmpty) {
+        final existing = await txn.query(
+          'entities',
+          columns: ['sync_id'],
+          where: 'id = ?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        final stored = existing.isEmpty
+            ? null
+            : (existing.first['sync_id'] as String?)?.trim();
+        values['sync_id'] = (stored != null && stored.isNotEmpty)
+            ? stored
+            : SyncIds.newSyncId();
+      }
+      await txn.update('entities', values, where: 'id = ?', whereArgs: [id]);
       await _replacePhones(txn, id, entity.allPhones);
       await _activity.log(
         action: 'entity.updated',
@@ -115,9 +134,11 @@ class EntityRepository {
         whereArgs: [targetId],
       );
 
+      final mergeNow = DateTime.now().toUtc().toIso8601String();
       await txn.rawUpdate(
-        'UPDATE transactions SET entity_id = ? WHERE entity_id = ?',
-        [targetId, sourceId],
+        'UPDATE transactions SET entity_id = ?, updated_at = ? '
+        'WHERE entity_id = ?',
+        [targetId, mergeNow, sourceId],
       );
       await txn.rawUpdate(
         'UPDATE transaction_templates SET entity_id = ? WHERE entity_id = ?',
@@ -143,6 +164,17 @@ class EntityRepository {
         [targetId, sourceId],
       );
 
+      // The source disappears permanently: remember a tombstone so shared
+      // devices delete their copy too (its transactions now point at the
+      // target, so the delete is safe there as well).
+      if (source.syncId != null) {
+        await AppDatabase.recordTombstone(
+          txn,
+          source.syncId!,
+          'entity',
+          mergeNow,
+        );
+      }
       await txn.delete('entities', where: 'id = ?', whereArgs: [sourceId]);
       await _activity.log(
         action: 'entity.merged',
@@ -204,6 +236,24 @@ class EntityRepository {
           executor: txn,
         );
         return EntityDeleteResult.archived;
+      }
+      final existing = await txn.query(
+        'entities',
+        columns: ['sync_id'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      final deletedSyncId = existing.isEmpty
+          ? null
+          : (existing.first['sync_id'] as String?)?.trim();
+      if (deletedSyncId != null && deletedSyncId.isNotEmpty) {
+        await AppDatabase.recordTombstone(
+          txn,
+          deletedSyncId,
+          'entity',
+          DateTime.now().toUtc().toIso8601String(),
+        );
       }
       await _activity.log(
         action: 'entity.deleted',
