@@ -22,6 +22,10 @@ class TransactionRepository {
   final ActivityLogRepository _activity;
   final OrganizationRepository _organization;
 
+  /// Optional hook fired after a successful mutation. The app wires this to
+  /// shared-book auto-sync (best-effort, fire-and-forget); null = no hook.
+  void Function()? onDataMutated;
+
   static const String _joinedSelect = '''
     SELECT t.*, e.name AS entity_name, e.type AS entity_type,
       c.name AS category_name, c.color_value AS category_color_value
@@ -68,7 +72,7 @@ class TransactionRepository {
     final modeKey = normalizePaymentModeKey(
       paymentModeKey ?? paymentMode?.name ?? PaymentMode.other.name,
     );
-    return db.transaction<int>((txn) async {
+    final createdId = await db.transaction<int>((txn) async {
       final id = await txn.insert('transactions', {
         'entity_id': entityId,
         'transaction_type': type.name,
@@ -115,6 +119,8 @@ class TransactionRepository {
       );
       return id;
     });
+    onDataMutated?.call();
+    return createdId;
   }
 
   Future<void> update({
@@ -220,6 +226,7 @@ class TransactionRepository {
         executor: txn,
       );
     });
+    onDataMutated?.call();
   }
 
   /// Moves a transaction to trash (soft delete). The row, its allocations
@@ -252,6 +259,7 @@ class TransactionRepository {
         executor: txn,
       );
     });
+    onDataMutated?.call();
     return const [];
   }
 
@@ -285,6 +293,7 @@ class TransactionRepository {
         );
       }
     });
+    onDataMutated?.call();
     return const [];
   }
 
@@ -341,6 +350,7 @@ class TransactionRepository {
         executor: txn,
       );
     });
+    onDataMutated?.call();
   }
 
   /// Permanently deletes one trashed transaction (and, by cascade, its
@@ -348,7 +358,9 @@ class TransactionRepository {
   /// physical files the caller should remove after commit.
   Future<List<TransactionAttachment>> purge(int id) async {
     final db = await _database.database;
-    return db.transaction<List<TransactionAttachment>>((txn) async {
+    final purged = await db.transaction<List<TransactionAttachment>>((
+      txn,
+    ) async {
       final attachments = await _attachmentsWith(txn, id);
       final rows = await txn.query(
         'transactions',
@@ -376,6 +388,8 @@ class TransactionRepository {
       );
       return attachments;
     });
+    onDataMutated?.call();
+    return purged;
   }
 
   /// Permanently deletes every trashed transaction. Returns all attachment
@@ -384,7 +398,9 @@ class TransactionRepository {
     final deleted = await listDeleted();
     if (deleted.isEmpty) return const [];
     final db = await _database.database;
-    return db.transaction<List<TransactionAttachment>>((txn) async {
+    final purged = await db.transaction<List<TransactionAttachment>>((
+      txn,
+    ) async {
       final all = <TransactionAttachment>[];
       for (final transaction in deleted) {
         all.addAll(await _attachmentsWith(txn, transaction.id));
@@ -413,6 +429,8 @@ class TransactionRepository {
       }
       return all;
     });
+    onDataMutated?.call();
+    return purged;
   }
 
   /// Sets (or clears, when [categoryId] is null) the category of many

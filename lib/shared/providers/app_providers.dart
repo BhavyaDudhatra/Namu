@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -17,6 +19,8 @@ import '../../features/reports/data/overdue_repository.dart';
 import '../../features/reports/data/report_repository.dart';
 import '../../features/search/data/global_search_repository.dart';
 import '../../features/settings/data/settings_repository.dart';
+import '../../features/sync/data/firestore_sync_backend.dart';
+import '../../features/sync/data/shared_book_service.dart';
 import '../../features/transactions/data/transaction_repository.dart';
 import '../../features/transactions/data/organization_repository.dart';
 import '../../features/transactions/data/payment_mode_repository.dart';
@@ -72,12 +76,23 @@ final activityLogRepositoryProvider = Provider<ActivityLogRepository>(
   (ref) => ActivityLogRepository(ref.watch(appDatabaseProvider)),
 );
 
-final entityRepositoryProvider = Provider<EntityRepository>(
-  (ref) => EntityRepository(
-    ref.watch(appDatabaseProvider),
-    ref.watch(activityLogRepositoryProvider),
-  ),
-);
+final Provider<EntityRepository> entityRepositoryProvider =
+    Provider<EntityRepository>((ref) {
+      final repository = EntityRepository(
+        ref.watch(appDatabaseProvider),
+        ref.watch(activityLogRepositoryProvider),
+      );
+      // Auto-sync best-effort after edits when the open book is shared. Read
+      // lazily at call time so provider construction order cannot cycle.
+      repository.onDataMutated = () {
+        unawaited(
+          Future<void>.microtask(
+            () => ref.read(sharedBookServiceProvider).trySyncQuietly(),
+          ),
+        );
+      };
+      return repository;
+    });
 
 final contactPickerServiceProvider = Provider<ContactPickerService>(
   (ref) => ContactPickerService(),
@@ -87,12 +102,21 @@ final contactImportRepositoryProvider = Provider<ContactImportRepository>(
   (ref) => ContactImportRepository(ref.watch(entityRepositoryProvider)),
 );
 
-final transactionRepositoryProvider = Provider<TransactionRepository>(
-  (ref) => TransactionRepository(
-    ref.watch(appDatabaseProvider),
-    ref.watch(activityLogRepositoryProvider),
-  ),
-);
+final Provider<TransactionRepository> transactionRepositoryProvider =
+    Provider<TransactionRepository>((ref) {
+      final repository = TransactionRepository(
+        ref.watch(appDatabaseProvider),
+        ref.watch(activityLogRepositoryProvider),
+      );
+      repository.onDataMutated = () {
+        unawaited(
+          Future<void>.microtask(
+            () => ref.read(sharedBookServiceProvider).trySyncQuietly(),
+          ),
+        );
+      };
+      return repository;
+    });
 
 final organizationRepositoryProvider = Provider<OrganizationRepository>(
   (ref) => OrganizationRepository(
@@ -100,6 +124,22 @@ final organizationRepositoryProvider = Provider<OrganizationRepository>(
     ref.watch(activityLogRepositoryProvider),
   ),
 );
+
+/// Live shared-book sync (opt-in per book; see My books). Uses Firestore
+/// when configured, otherwise every operation reports "not configured" and
+/// the app keeps working fully offline.
+final Provider<SharedBookService> sharedBookServiceProvider =
+    Provider<SharedBookService>(
+      (ref) => SharedBookService(
+        database: ref.watch(appDatabaseProvider),
+        settings: ref.watch(settingsRepositoryProvider),
+        entities: ref.watch(entityRepositoryProvider),
+        transactions: ref.watch(transactionRepositoryProvider),
+        organization: ref.watch(organizationRepositoryProvider),
+        books: ref.watch(booksRepositoryProvider),
+        backend: FirestoreSyncBackend(),
+      ),
+    );
 
 final paymentModeRepositoryProvider = Provider<PaymentModeRepository>(
   (ref) => PaymentModeRepository(

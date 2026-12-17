@@ -5,7 +5,7 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v14**
 - Analyzer: clean
-- Test suite: **164/164 passing**
+- Test suite: **172/172 passing**
 - App remains offline-first; live shared-book sync (Wallet ID + password via Firebase
   Firestore) is opt-in per book. All money is integer paise; dates are local calendar dates.
 
@@ -35,13 +35,44 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `aa4b68b` (`feat: add sync identity foundation with transaction IDs (29A)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 29B - Shared-book sync engine (Firestore, encrypted payloads, last-write-wins)
 
-- In progress: password-encrypted entity/transaction payloads in Firestore under a
-  Wallet ID, pull-then-push sync with per-record last-write-wins, share/join/stop flows.
+**Implemented features**
+
+- `SharedBookService` with share / join / stop-sharing / sync-now for the currently open
+  book. The Wallet ID addresses the book in Firestore; the book password (kept in secure
+  storage, never in SQLite or Firestore) derives the encryption key, so the ID alone
+  cannot read data.
+- Payloads (entities + transactions, including trash state, categories/tags resolved by
+  name, entity groups by name) are ChaCha20-encrypted with PBKDF2-HMAC-SHA256 key
+  derivation and HMAC authentication — the same primitives as encrypted backups. A
+  verifier document lets a joining phone check the password before downloading.
+- Pull-then-push sync with per-record last-write-wins on `updated_at`; trashed
+  transactions sync as trash, purged ones as tombstones; settlement allocations are
+  reconciled locally after applying remote transactions. Attachment files stay on-device.
+- `SyncBackend` abstraction + `FirestoreSyncBackend` (`shared_books/{walletId}` docs with
+  `entities`/`transactions` subcollections), anonymous Firebase Auth sign-in, lazy
+  Firebase bootstrap that degrades to "not configured" (app stays fully offline) until a
+  Firebase project is added via `flutterfire configure`.
+- Best-effort auto-sync after local entity/transaction mutations when the open book is
+  shared; book registry (v2) stores the Wallet ID per book for display/join bookkeeping.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `172/172 passed` (crypto round-trip/wrong-password/tamper/verifier;
+  two-phone integration with a fake backend: share→join mirror with identical sync IDs,
+  edit propagation, trash propagation, purge tombstone, wrong-password and unknown-ID
+  rejection, stale-edit last-write-wins, no plaintext at rest).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 28 - Report wording fix and Quick-entry tile
 

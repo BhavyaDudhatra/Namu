@@ -16,6 +16,9 @@ class EntityRepository {
   final AppDatabase _database;
   final ActivityLogRepository _activity;
 
+  /// Optional hook fired after a successful mutation (shared-book auto-sync).
+  void Function()? onDataMutated;
+
   Future<int> create(LedgerEntity entity) async {
     final db = await _database.database;
     // Every entity gets a stable sync ID at birth so shared books can match
@@ -23,7 +26,7 @@ class EntityRepository {
     final withSyncId = (entity.syncId == null || entity.syncId!.trim().isEmpty)
         ? entity.copyWith(syncId: SyncIds.newSyncId())
         : entity;
-    return db.transaction<int>((txn) async {
+    final createdId = await db.transaction<int>((txn) async {
       final id = await txn.insert('entities', withSyncId.toMap());
       await _replacePhones(txn, id, withSyncId.allPhones);
       await _activity.log(
@@ -36,6 +39,8 @@ class EntityRepository {
       );
       return id;
     });
+    onDataMutated?.call();
+    return createdId;
   }
 
   Future<void> update(LedgerEntity entity) async {
@@ -70,6 +75,7 @@ class EntityRepository {
         executor: txn,
       );
     });
+    onDataMutated?.call();
   }
 
   /// Merges [sourceId] into [targetId] without losing history: transactions
@@ -184,6 +190,7 @@ class EntityRepository {
         executor: txn,
       );
     });
+    onDataMutated?.call();
   }
 
   Future<void> setArchived(int id, bool archived) async {
@@ -207,13 +214,14 @@ class EntityRepository {
         executor: txn,
       );
     });
+    onDataMutated?.call();
   }
 
   /// Deletes an entity only when it has no transactions. Otherwise the entity
   /// is archived so financial history is never silently destroyed.
   Future<EntityDeleteResult> deleteOrArchive(int id) async {
     final db = await _database.database;
-    return db.transaction<EntityDeleteResult>((txn) async {
+    final result = await db.transaction<EntityDeleteResult>((txn) async {
       final rows = await txn.rawQuery(
         'SELECT COUNT(*) AS c FROM transactions WHERE entity_id = ?',
         [id],
@@ -264,6 +272,8 @@ class EntityRepository {
       await txn.delete('entities', where: 'id = ?', whereArgs: [id]);
       return EntityDeleteResult.deleted;
     });
+    onDataMutated?.call();
+    return result;
   }
 
   // ------------------------------------------------------------------ phones

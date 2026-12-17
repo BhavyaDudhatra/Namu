@@ -20,7 +20,7 @@ class BooksRepository {
     final databasesPath = await getDatabasesPath();
     final db = await openDatabase(
       p.join(databasesPath, registryFileName),
-      version: 1,
+      version: 2,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE books (
@@ -28,7 +28,8 @@ class BooksRepository {
             name TEXT NOT NULL,
             file_name TEXT NOT NULL UNIQUE,
             created_at TEXT NOT NULL,
-            is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1))
+            is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+            wallet_id TEXT
           )
         ''');
         await db.execute('''
@@ -37,6 +38,12 @@ class BooksRepository {
             setting_value TEXT NOT NULL
           )
         ''');
+      },
+      onUpgrade: (db, oldVersion, _) async {
+        if (oldVersion < 2) {
+          // Wallet ID of a live-shared book (nullable; local books stay NULL).
+          await db.execute('ALTER TABLE books ADD COLUMN wallet_id TEXT');
+        }
       },
     );
     _registry = db;
@@ -112,6 +119,31 @@ class BooksRepository {
       fileName: fileName,
       createdAt: DateTime.now(),
     );
+  }
+
+  /// Marks a book as live-shared under [walletId] (normalized form), or
+  /// clears the mark when null. Only the ID is stored — never the password.
+  Future<void> setWalletId(int id, String? walletId) async {
+    final clean = walletId?.trim().toUpperCase();
+    final db = await _db;
+    await db.update(
+      'books',
+      {'wallet_id': (clean == null || clean.isEmpty) ? null : clean},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<LedgerBook?> byWalletId(String normalizedWalletId) async {
+    final db = await _db;
+    final rows = await db.query(
+      'books',
+      where: 'wallet_id = ?',
+      whereArgs: [normalizedWalletId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return LedgerBook.fromMap(rows.first);
   }
 
   Future<void> rename(int id, String name) async {

@@ -1,0 +1,307 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:namu/core/database/app_database.dart';
+import 'package:namu/core/utils/sync_ids.dart';
+import 'package:namu/features/activity/data/activity_log_repository.dart';
+import 'package:namu/features/books/data/books_repository.dart';
+import 'package:namu/features/entities/data/entity_repository.dart';
+import 'package:namu/features/settings/data/settings_repository.dart';
+import 'package:namu/features/sync/data/shared_book_service.dart';
+import 'package:namu/features/sync/data/sync_backend.dart';
+import 'package:namu/features/sync/data/sync_crypto.dart';
+import 'package:namu/features/transactions/data/organization_repository.dart';
+import 'package:namu/features/transactions/data/transaction_repository.dart';
+import 'package:namu/shared/models/book.dart';
+import 'package:namu/shared/models/enums.dart';
+import 'package:namu/shared/models/filters.dart';
+import 'package:namu/shared/models/ledger_entity.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// In-memory [SyncBackend]: the "server" both fake phones share.
+class FakeSyncBackend implements SyncBackend {
+  final Map<String, RemoteBookMeta> metas = {};
+  final Map<String, RemoteRecord> store = {};
+  final Map<String, String> _wallets = {};
+  bool ready = true;
+
+  @override
+  Future<bool> ensureReady() async => ready;
+
+  @override
+  Future<RemoteBookMeta?> fetchMeta(String walletId) async => metas[walletId];
+
+  @override
+  Future<void> saveMeta(RemoteBookMeta meta) async {
+    metas[meta.walletId] = meta;
+  }
+
+  @override
+  Future<List<RemoteRecord>> fetchRecords(String walletId, String kind) async {
+    return store.values
+        .where((r) => r.kind == kind && _wallets[r.syncId] == walletId)
+        .toList();
+  }
+
+  @override
+  Future<void> upsertRecords(
+    String walletId,
+    List<RemoteRecord> records,
+  ) async {
+    for (final record in records) {
+      store[record.syncId] = record;
+      _wallets[record.syncId] = walletId;
+    }
+  }
+}
+
+void main() {
+  late Directory tempDir;
+  late ActivityLogRepository activity;
+  late EntityRepository entities;
+  late TransactionRepository transactions;
+  late OrganizationRepository organization;
+
+  // Two "phones": separate registries (and therefore separate book files),
+  // like two real installs. The registry file name distinguishes them.
+  late BooksRepository booksA;
+  late BooksRepository booksB;
+  late FakeSyncBackend backend;
+  final now = DateTime(2025, 3, 10, 12);
+
+  SharedBookService makeService(
+    Map<String, String> secrets,
+    BooksRepository books,
+  ) => SharedBookService(
+    database: AppDatabase.instance,
+    settings: SettingsRepository(AppDatabase.instance),
+    entities: entities,
+    transactions: transactions,
+    organization: organization,
+    books: books,
+    backend: backend,
+    readSecret: (key) async => secrets[key],
+    writeSecret: (key, value) async => secrets[key] = value,
+    deleteSecret: (key) async => secrets.remove(key),
+  );
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    tempDir = await Directory.systemTemp.createTemp('namu_shared_sync_');
+    await databaseFactory.setDatabasesPath(tempDir.path);
+    booksA = BooksRepository(registryFileName: 'phone_a_books.db');
+    booksB = BooksRepository(registryFileName: 'phone_b_books.db');
+  });
+
+  setUp(() async {
+    activity = ActivityLogRepository(AppDatabase.instance);
+    entities = EntityRepository(AppDatabase.instance, activity);
+    transactions = TransactionRepository(AppDatabase.instance, activity);
+    organization = OrganizationRepository(AppDatabase.instance, activity);
+    backend = FakeSyncBackend();
+    await booksA.clearRegistryForTesting();
+    await booksB.clearRegistryForTesting();
+    final aBook = await booksA.ensureDefaultBook();
+    await booksA.switchTo(aBook);
+    await AppDatabase.instance.clearAllData();
+  });
+
+  tearDown(() async {
+    await AppDatabase.instance.close();
+  });
+
+  tearDownAll(() async {
+    await AppDatabase.instance.close();
+    await booksA.close();
+    await booksB.close();
+    await tempDir.delete(recursive: true);
+  });
+
+  Future<
+    ({LedgerBook aBook, SharedBookService serviceA, int entityId, int txId})
+  >
+  seedSharedBook(Map<String, String> secretsA) async {
+    final aBook = await booksA.activeBook();
+    final entityId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Rahul',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final txId = await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 50000,
+      paymentMode: PaymentMode.upi,
+      date: now,
+      time: '10:00',
+      description: 'Groceries',
+    );
+    final serviceA = makeService(secretsA, booksA);
+    await serviceA.shareCurrentBook(password: 'bookpass1');
+    return (aBook: aBook, serviceA: serviceA, entityId: entityId, txId: txId);
+  }
+
+  test('share then join mirrors data with identical sync IDs; edits, trash and '
+      'purge propagate (last-write-wins)', () async {
+    final secretsA = <String, String>{};
+    final seeded = await seedSharedBook(secretsA);
+    final stateA = await seeded.serviceA.state();
+    expect(stateA.enabled, isTrue);
+    final wallet = stateA.walletId!;
+    expect(SyncIds.isValidWalletId(stateA.formattedWalletId), isTrue);
+    expect((await booksA.byWalletId(wallet))?.id, seeded.aBook.id);
+
+    // Nothing readable at rest on the "server".
+    final allEnc = backend.store.values.expand((r) => r.enc.values).join(' ');
+    expect(allEnc.contains('Groceries'), isFalse);
+    expect(allEnc.contains('Rahul'), isFalse);
+
+    final aTx = await transactions.getById(seeded.txId);
+    final aSyncId = aTx!.syncId;
+
+    // --- Phone B joins ---
+    final serviceB = makeService(<String, String>{}, booksB);
+    final joined = await serviceB.joinBook(
+      walletIdInput: stateA.formattedWalletId!,
+      password: 'bookpass1',
+    );
+    expect((await booksB.byWalletId(wallet))?.id, joined.id);
+
+    final bTxs = await transactions.query(const TransactionFilter());
+    expect(bTxs, hasLength(1));
+    expect(bTxs.single.syncId, aSyncId);
+    expect(bTxs.single.amountPaise, 50000);
+    expect(bTxs.single.description, 'Groceries');
+    expect(bTxs.single.entityName, 'Rahul');
+
+    // --- B edits the amount; A pulls it ---
+    final bTx = bTxs.single;
+    await transactions.update(
+      id: bTx.id,
+      entityId: bTx.entityId,
+      type: bTx.type,
+      amountPaise: 75000,
+      paymentModeKey: bTx.paymentModeKey,
+      date: bTx.date,
+      time: bTx.time,
+      description: bTx.description,
+      isRecoverable: bTx.isRecoverable,
+      isRepayable: bTx.isRepayable,
+    );
+    await serviceB.syncNow();
+    await booksA.switchTo(seeded.aBook);
+    await seeded.serviceA.syncNow();
+    final aAfterEdit = await transactions.getById(seeded.txId);
+    expect(aAfterEdit!.amountPaise, 75000);
+
+    // --- B trashes it; A sees it in trash (restorable) ---
+    await booksB.switchTo(joined);
+    await transactions.delete(bTx.id);
+    await serviceB.syncNow();
+    await booksA.switchTo(seeded.aBook);
+    await seeded.serviceA.syncNow();
+    expect(await transactions.getById(seeded.txId), isNull);
+    final aDeleted = await transactions.listDeleted();
+    expect(aDeleted.map((t) => t.syncId), contains(aSyncId));
+
+    // --- A purges it; B's copy is hard-deleted via tombstone ---
+    await transactions.purge(seeded.txId);
+    await seeded.serviceA.syncNow();
+    await booksB.switchTo(joined);
+    await serviceB.syncNow();
+    expect(await transactions.getById(bTx.id), isNull);
+    expect(await transactions.listDeleted(), isEmpty);
+  });
+
+  test('join rejects a wrong password and a malformed Wallet ID', () async {
+    final seeded = await seedSharedBook(<String, String>{});
+    final wallet = (await seeded.serviceA.state()).formattedWalletId!;
+    final serviceB = makeService(<String, String>{}, booksB);
+
+    await expectLater(
+      serviceB.joinBook(walletIdInput: wallet, password: 'wrong-pass'),
+      throwsA(isA<SyncCryptoException>()),
+    );
+    await expectLater(
+      serviceB.joinBook(walletIdInput: 'not-a-wallet', password: 'bookpass1'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      serviceB.joinBook(
+        walletIdInput: 'ABCD-EFGH-JKMN', // valid shape, unknown book
+        password: 'bookpass1',
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('a stale local edit does not overwrite a newer remote edit', () async {
+    final seeded = await seedSharedBook(<String, String>{});
+    final wallet = (await seeded.serviceA.state()).walletId!;
+    final serviceB = makeService(<String, String>{}, booksB);
+    final joined = await serviceB.joinBook(
+      walletIdInput: wallet,
+      password: 'bookpass1',
+    );
+    final bTx = (await transactions.query(const TransactionFilter())).single;
+
+    // B edits and syncs: remote now holds the newest version.
+    await transactions.update(
+      id: bTx.id,
+      entityId: bTx.entityId,
+      type: bTx.type,
+      amountPaise: 30000,
+      paymentModeKey: bTx.paymentModeKey,
+      date: bTx.date,
+      time: bTx.time,
+      description: 'B newest',
+      isRecoverable: bTx.isRecoverable,
+      isRepayable: bTx.isRepayable,
+    );
+    await serviceB.syncNow();
+    final remoteMs = backend.store[bTx.syncId]!.updatedAtMs;
+
+    // A edits locally but with an older timestamp (clock skew / stale phone),
+    // then syncs: the newer remote edit must win, not A's stale one.
+    await booksA.switchTo(seeded.aBook);
+    final aTx = (await transactions.getById(seeded.txId))!;
+    await transactions.update(
+      id: aTx.id,
+      entityId: aTx.entityId,
+      type: aTx.type,
+      amountPaise: 20000,
+      paymentModeKey: aTx.paymentModeKey,
+      date: aTx.date,
+      time: aTx.time,
+      description: 'A stale',
+      isRecoverable: aTx.isRecoverable,
+      isRepayable: aTx.isRepayable,
+    );
+    final db = await AppDatabase.instance.database;
+    final staleIso = DateTime.fromMillisecondsSinceEpoch(
+      remoteMs - 60000,
+      isUtc: true,
+    ).toIso8601String();
+    await db.update(
+      'transactions',
+      {'updated_at': staleIso},
+      where: 'id = ?',
+      whereArgs: [seeded.txId],
+    );
+
+    await seeded.serviceA.syncNow();
+    final aAfter = await transactions.getById(seeded.txId);
+    expect(aAfter!.amountPaise, 30000);
+    expect(aAfter.description, 'B newest');
+
+    // And B still has its own newest value (A's stale push was skipped).
+    await booksB.switchTo(joined);
+    await serviceB.syncNow();
+    final bAfter = await transactions.getById(bTx.id);
+    expect(bAfter!.amountPaise, 30000);
+  });
+}
