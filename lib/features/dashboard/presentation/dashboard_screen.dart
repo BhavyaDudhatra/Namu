@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/app_date.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/models/enums.dart';
+import '../../../shared/models/filters.dart';
 import '../../../shared/models/ledger_entity.dart';
 import '../../../shared/models/ledger_transaction.dart';
 import '../../../shared/models/overdue.dart';
@@ -14,6 +15,7 @@ import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/charts.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/ledger_tiles.dart';
+import '../data/quick_spends.dart';
 import '../../entities/presentation/entity_detail_screen.dart';
 import '../../entities/presentation/entity_form_screen.dart';
 import '../../reminders/presentation/reminders_screen.dart';
@@ -105,6 +107,7 @@ class DashboardScreen extends ConsumerWidget {
                 _BalanceHero(data: data),
                 const SizedBox(height: 14),
                 _QuickActionsRow(data: data),
+                const _QuickSpendsRow(),
                 SectionTitle(
                   title: 'Overview',
                   subtitle: 'Recalculated from every ledger entry',
@@ -602,6 +605,88 @@ class _QuickActionsRow extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Everyday small-spend tiles (Lunch, Shoes, …). Tapping one opens the
+/// transaction form prefilled against the built-in General entity — no
+/// contact needs to be created for small buys.
+class _QuickSpendsRow extends ConsumerWidget {
+  const _QuickSpendsRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle(
+          title: 'Quick spends',
+          subtitle: 'Small buys — no entity needed',
+          padding: EdgeInsets.fromLTRB(2, 18, 2, 10),
+        ),
+        SizedBox(
+          height: 92,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: quickSpendPresets.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final preset = quickSpendPresets[index];
+              return SizedBox(
+                width: 86,
+                child: _QuickAction(
+                  icon: preset.icon,
+                  label: preset.label,
+                  color: AppColors.emerald,
+                  onTap: () => _openPreset(context, ref, preset),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openPreset(
+    BuildContext context,
+    WidgetRef ref,
+    QuickSpendPreset preset,
+  ) async {
+    final general = await ref
+        .read(entityRepositoryProvider)
+        .getOrCreateGeneralEntity();
+    final generalId = general.id;
+    if (generalId == null || !context.mounted) return;
+
+    // Reuse the most recent amount for this description so repeats like a
+    // daily lunch take just a tap and a save.
+    int? lastAmountPaise;
+    final recent = await ref
+        .read(transactionRepositoryProvider)
+        .query(
+          TransactionFilter(entityId: generalId, sort: TransactionSort.newest),
+          limit: 50,
+        );
+    for (final transaction in recent) {
+      if ((transaction.description ?? '').trim().toLowerCase() ==
+          preset.description.toLowerCase()) {
+        lastAmountPaise = transaction.amountPaise;
+        break;
+      }
+    }
+    if (!context.mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TransactionFormScreen(
+          draft: preset.draftFor(
+            generalEntityId: generalId,
+            lastAmountPaise: lastAmountPaise,
+          ),
+        ),
+      ),
     );
   }
 }

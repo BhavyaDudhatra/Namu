@@ -5,7 +5,7 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v14**
 - Analyzer: clean
-- Test suite: **172/172 passing**
+- Test suite: **176/176 passing**
 - App remains offline-first; live shared-book sync (Wallet ID + password via Firebase
   Firestore) is opt-in per book. All money is integer paise; dates are local calendar dates.
 
@@ -105,6 +105,33 @@
 
 - Commit: `4bd33b6` (`feat: add sharing UI in My books with Wallet ID flows (29C)`)
 - GitHub push: confirmed on `origin/development` (same hash).
+
+### Batch 30 - Quick spend tiles, amount autofocus, Transaction ID on detail
+
+**Implemented features**
+
+- Dashboard gains a **Quick spends** tile row (Lunch, Tea, Groceries, Shoes, Travel,
+  Bills, Movie, Medicine). Tapping a tile opens the form prefilled with that description
+  against the built-in General entity as a non-recoverable send — small buys never need a
+  new contact — and reuses the most recent amount for the same description when one
+  exists. Everything remains editable in the form before saving.
+- New transaction forms autofocus the amount field (edits unchanged), and draft-prefilled
+  amounts (quick spends, templates, Quick Repeat) are fully selected so typing replaces
+  them instead of appending.
+- Transaction detail shows the stable cross-device **Transaction ID** (short form) with a
+  copy button that copies the full ID — the same ID on every phone sharing the book.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `176/176 passed` (preset uniqueness/contents, draft fields and
+  last-amount reuse, sync ID short-form behavior).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 28 - Report wording fix and Quick-entry tile
 

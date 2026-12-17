@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/attachment_service.dart';
@@ -235,6 +236,35 @@ class _TransactionDetailScreenState
                       AppDate.isoTime(transaction.createdAt),
                     ),
                   ),
+                  if (transaction.syncId != null &&
+                      transaction.syncId!.trim().isNotEmpty)
+                    DetailRow(
+                      label: 'Transaction ID',
+                      icon: Icons.fingerprint_outlined,
+                      value: transaction.syncShortId,
+                      trailing: IconButton(
+                        tooltip: 'Copy Transaction ID',
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 32,
+                          minHeight: 32,
+                        ),
+                        icon: const Icon(Icons.copy_outlined),
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: transaction.syncId!),
+                          );
+                          if (!mounted) return;
+                          showAppSnackBar(
+                            context,
+                            'Transaction ID copied — same on every phone '
+                            'sharing this book',
+                          );
+                        },
+                      ),
+                    ),
                   if (transaction.updatedAt
                           .difference(transaction.createdAt)
                           .inSeconds

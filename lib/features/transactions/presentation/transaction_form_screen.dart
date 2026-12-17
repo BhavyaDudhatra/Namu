@@ -168,6 +168,11 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
           draft.currencyCode != 'INR' && draft.originalAmountMinor != null
           ? _minorToInput(draft.originalAmountMinor!, draft.currencyCode)
           : Money.toInput(draft.amountPaise);
+      // Prefilled amounts are fully selected so typing replaces them.
+      _amount.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _amount.text.length,
+      );
       _description.text = draft.description ?? '';
       _location.text = draft.location ?? '';
       _expectReturn = draft.type == TransactionType.send && draft.isRecoverable;
@@ -932,6 +937,7 @@ class _TransactionFormScreenState extends ConsumerState<TransactionFormScreen> {
               _AmountField(
                 controller: _amount,
                 type: _type,
+                autofocus: widget.transactionId == null,
                 currencySymbol:
                     Money.currencySymbols[_currencyCode] ?? _currencyCode,
                 onOpenCalculator: _openCalculator,
@@ -1317,12 +1323,17 @@ class _AmountField extends StatelessWidget {
     required this.type,
     this.currencySymbol = '\u20B9',
     this.onOpenCalculator,
+    this.autofocus = false,
   });
 
   final TextEditingController controller;
   final TransactionType type;
   final String currencySymbol;
   final VoidCallback? onOpenCalculator;
+
+  /// New entries focus the amount immediately (fast small-transaction
+  /// entry); edits keep the previous behavior.
+  final bool autofocus;
 
   @override
   Widget build(BuildContext context) {
@@ -1363,7 +1374,7 @@ class _AmountField extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   controller: controller,
-                  autofocus: false,
+                  autofocus: autofocus,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),

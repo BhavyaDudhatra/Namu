@@ -150,6 +150,14 @@ class LedgerTransaction {
 
   String get reference => 'TXN-${id.toString().padLeft(6, '0')}';
 
+  /// Short display form of the stable cross-device [syncId] (e.g. for the
+  /// transaction detail row); the full ID is what gets copied/shared.
+  String get syncShortId {
+    final value = syncId?.trim() ?? '';
+    if (value.isEmpty) return '—';
+    return value.length > 13 ? '${value.substring(0, 13)}…' : value;
+  }
+
   String get categoryLabel => categoryName?.trim().isNotEmpty == true
       ? categoryName!.trim()
       : 'Uncategorized';
