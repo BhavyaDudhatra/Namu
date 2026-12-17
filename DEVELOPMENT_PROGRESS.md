@@ -30,8 +30,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `709beb4` (`fix: correct report cashflow wording and add quick entry tile`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 27 - In-form calculator and Receive quick shortcut
 
