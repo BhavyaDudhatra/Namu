@@ -103,8 +103,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `4bd33b6` (`feat: add sharing UI in My books with Wallet ID flows (29C)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 28 - Report wording fix and Quick-entry tile
 
