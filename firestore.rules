@@ -1,0 +1,33 @@
+rules_version = '2';
+
+// NAMU live shared books.
+//
+// Paste these rules in Firebase console -> Firestore Database -> Rules.
+//
+// Model: the app signs in anonymously (no user accounts). Anyone who can
+// sign in anonymously can address a book by its Wallet ID, BUT every entity
+// and transaction payload is encrypted with the book password (PBKDF2 +
+// ChaCha20 + HMAC, see lib/features/sync/data/sync_crypto.dart), so the
+// Wallet ID alone reveals nothing readable. The metadata document holds only
+// the password salt and an encrypted password verifier.
+//
+// This trades server-side identity for simplicity: a person who knows a
+// Wallet ID could delete/overwrite its (encrypted) documents via the API.
+// To harden further later, move to per-user Firebase Auth accounts and
+// require request.auth.uid membership in a members list on the book doc.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /shared_books/{walletId} {
+      allow read, write: if request.auth != null;
+
+      match /entities/{docId} {
+        allow read, write: if request.auth != null;
+      }
+
+      match /transactions/{docId} {
+        allow read, write: if request.auth != null;
+      }
+    }
+  }
+}

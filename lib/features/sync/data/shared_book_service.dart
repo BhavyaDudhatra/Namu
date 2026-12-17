@@ -354,14 +354,17 @@ class SharedBookService {
   }
 
   /// Best-effort sync used by auto-sync hooks: never throws, so a flaky
-  /// network can never break entering or editing a transaction.
-  Future<void> trySyncQuietly() async {
+  /// network can never break entering or editing a transaction. Returns the
+  /// result on success (so callers can refresh the UI when anything changed)
+  /// and null when the book is not shared or sync was skipped/failed.
+  Future<SyncResult?> trySyncQuietly() async {
     try {
       final current = await state();
-      if (!current.enabled) return;
-      await syncNow();
+      if (!current.enabled) return null;
+      return await syncNow();
     } catch (_) {
       // Offline or not configured: the next edit / manual sync retries.
+      return null;
     }
   }
 

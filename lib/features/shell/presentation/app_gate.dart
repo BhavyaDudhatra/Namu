@@ -30,6 +30,21 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   DateTime? _pausedAt;
   StreamSubscription<String>? _shortcutSub;
 
+  /// Best-effort shared-book sync on start/resume. Refreshes the UI only
+  /// when something actually changed; failures stay silent (offline-first).
+  Future<void> _syncSharedBookQuietly() async {
+    try {
+      final result = await ref.read(sharedBookServiceProvider).trySyncQuietly();
+      if (result != null &&
+          (result.pulled > 0 || result.pushed > 0) &&
+          mounted) {
+        ref.read(dataRevisionProvider.notifier).bump();
+      }
+    } catch (_) {
+      // Never let sync break startup or resume.
+    }
+  }
+
   Future<void> _processRecurringOnce() async {
     if (_recurringProcessed) return;
     _recurringProcessed = true;
@@ -58,6 +73,7 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
       }
     });
     unawaited(WidgetService.updateWidgetIfPossible());
+    unawaited(_syncSharedBookQuietly());
   }
 
   @override
@@ -115,6 +131,7 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final settings = ref.read(appSettingsProvider).value;
     if (state == AppLifecycleState.resumed) {
+      unawaited(_syncSharedBookQuietly());
       unawaited(WidgetService.updateWidgetIfPossible());
       _consumePendingRoute();
       if (settings?.pinEnabled == true && _pausedAt != null) {

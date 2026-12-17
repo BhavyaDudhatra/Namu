@@ -71,6 +71,38 @@
 
 **Commit / push**
 
+- Commit: `eb1615e` (`feat: add shared-book sync engine with encrypted Firestore payloads (29B)`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
+### Batch 29C - My Books sharing UI, auto-sync hooks, Firestore rules
+
+**Implemented features**
+
+- **My books → Live shared book card** (for the currently-open book): share with
+  Wallet ID + password (confirm field, min length), Wallet ID display with copy/share
+  actions and friend-ready instructions, join by Wallet ID + password (creates a mirrored
+  local book and opens it), manual Sync now with received/sent counts, last-synced time,
+  and stop-sharing (local unlink). Shared books are badged in the book list and their
+  Wallet ID can be copied from the book menu.
+- Auto-sync: after local edits (repository hooks), on app start, and on resume
+  (`AppGate`), refreshing the UI only when something changed. All failures stay silent
+  so offline use is never interrupted.
+- `firestore.rules` at repo root (anonymous-auth access; payloads stay encrypted with
+  the book password) plus in-app Firebase setup steps. A placeholder
+  `lib/firebase_options.dart` is replaced by `flutterfire configure`.
+- Smooth extras: sync-on-open in My Books, copy/share Wallet ID from anywhere it is
+  shown, friendly errors for wrong password / unknown Wallet ID / not configured.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `172/172 passed`.
+- `flutter build apk --debug`: succeeded (Firebase plugins link without a configured
+  project; sync reports "not setup" gracefully until `flutterfire configure` is run).
+
+**Commit / push**
+
 - Commit: pending (this batch, after verification).
 - GitHub push: pending.
 
