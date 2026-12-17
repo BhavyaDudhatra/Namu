@@ -130,8 +130,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `b7b3acc` (`feat: add quick spend tiles and transaction ID row (30)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 28 - Report wording fix and Quick-entry tile
 
