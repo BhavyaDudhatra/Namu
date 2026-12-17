@@ -530,13 +530,13 @@ class _HeroSplit extends StatelessWidget {
   }
 }
 
-class _QuickActionsRow extends StatelessWidget {
+class _QuickActionsRow extends ConsumerWidget {
   const _QuickActionsRow({required this.data});
 
   final DashboardData data;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Row(
       children: [
         Expanded(
@@ -566,6 +566,28 @@ class _QuickActionsRow extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _QuickAction(
+            icon: Icons.bolt_rounded,
+            label: 'Quick',
+            color: AppColors.emerald,
+            onTap: () async {
+              final general = await ref
+                  .read(entityRepositoryProvider)
+                  .getOrCreateGeneralEntity();
+              if (!context.mounted) return;
+              await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => TransactionFormScreen(
+                    initialType: TransactionType.send,
+                    initialEntityId: general.id,
+                  ),
+                ),
+              );
+            },
           ),
         ),
         const SizedBox(width: 10),

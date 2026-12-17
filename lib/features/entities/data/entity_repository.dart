@@ -332,6 +332,40 @@ class EntityRepository {
     });
   }
 
+  /// Built-in bucket for small transactions that do not belong to a specific
+  /// person, so users never have to create a contact just to record them.
+  /// Created lazily on first use and reused afterwards.
+  Future<LedgerEntity> getOrCreateGeneralEntity() async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'entities',
+      where: "name = 'General' COLLATE NOCASE AND type = 'person'",
+      limit: 1,
+    );
+    if (rows.isNotEmpty) return LedgerEntity.fromMap(rows.first);
+    final now = DateTime.now();
+    final id = await create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'General',
+        notes:
+            'Built-in bucket for small transactions that do not belong to '
+            'a specific person.',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final ledger = await getLedger(id);
+    return ledger?.entity ??
+        LedgerEntity(
+          id: id,
+          type: EntityType.person,
+          name: 'General',
+          createdAt: now,
+          updatedAt: now,
+        );
+  }
+
   Future<EntityLedger?> getLedger(int id) async {
     final rows = await _ledgerQuery(extraWhere: 'e.id = ?', args: [id]);
     if (rows.isEmpty) return null;

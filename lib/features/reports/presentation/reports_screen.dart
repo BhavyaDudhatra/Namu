@@ -566,7 +566,8 @@ class _SummaryHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final net = report.netPeriodPaise;
+    // Cashflow net is received − sent: positive means received more.
+    final net = report.cashflowNetPaise;
     final netColor = net >= 0
         ? AppColors.positive(context)
         : AppColors.negative(context);
@@ -675,9 +676,11 @@ class _SummaryHero extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  net >= 0
+                  net > 0
                       ? Icons.trending_up_rounded
-                      : Icons.trending_down_rounded,
+                      : net < 0
+                      ? Icons.trending_down_rounded
+                      : Icons.trending_flat_rounded,
                   color: net >= 0
                       ? const Color(0xFF8AE8C6)
                       : const Color(0xFFFFB4A8),
@@ -686,9 +689,13 @@ class _SummaryHero extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    net >= 0
+                    net > 0
                         ? 'You received more than you sent in this period.'
-                        : 'You sent more than you received in this period.',
+                        : net < 0
+                        ? 'You sent more than you received in this period.'
+                        : report.transactionCount == 0
+                        ? 'No transactions in this period.'
+                        : 'Sent and received balance out in this period.',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.82),
                       fontSize: 10.5,
@@ -1319,7 +1326,9 @@ class _CashflowInsightsCard extends StatelessWidget {
             value: _monthLabel(report.bestCashflowMonth),
             subtitle: report.bestCashflowMonth == null
                 ? null
-                : '${Money.format(_monthNet(report.bestCashflowMonth).abs())} net in',
+                : _monthNet(report.bestCashflowMonth) >= 0
+                ? '${Money.format(_monthNet(report.bestCashflowMonth))} net in'
+                : '${Money.format(_monthNet(report.bestCashflowMonth).abs())} net out',
           ),
           _AnalyticsRow(
             icon: Icons.trending_down_rounded,
@@ -1327,7 +1336,9 @@ class _CashflowInsightsCard extends StatelessWidget {
             value: _monthLabel(report.worstCashflowMonth),
             subtitle: report.worstCashflowMonth == null
                 ? null
-                : '${Money.format(_monthNet(report.worstCashflowMonth).abs())} net out',
+                : _monthNet(report.worstCashflowMonth) < 0
+                ? '${Money.format(_monthNet(report.worstCashflowMonth).abs())} net out'
+                : '${Money.format(_monthNet(report.worstCashflowMonth))} net in',
           ),
           _AnalyticsRow(
             icon: Icons.date_range_rounded,

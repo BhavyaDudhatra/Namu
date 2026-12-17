@@ -112,6 +112,43 @@ void main() {
         );
       },
     );
+
+    test(
+      'sent-only period: cashflow net is negative (hero wording sign)',
+      () async {
+        final eid = await entities.create(
+          LedgerEntity(
+            type: EntityType.person,
+            name: 'Rahul',
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+        await transactions.create(
+          entityId: eid,
+          type: TransactionType.send,
+          amountPaise: 75000,
+          paymentMode: PaymentMode.upi,
+          date: DateTime(2025, 3, 5),
+          time: '10:00',
+          description: 'Only sent',
+        );
+        final report = await ReportRepository(entities, transactions).build(
+          ReportFilter(
+            preset: ReportDatePreset.custom,
+            customStart: DateTime(2025, 3, 1),
+            customEnd: DateTime(2025, 3, 31),
+          ),
+          now: now,
+        );
+        // netPeriodPaise is sent - received (positive here); the hero must use
+        // cashflowNetPaise (received - sent) so it says "sent more".
+        expect(report.netPeriodPaise, 75000);
+        expect(report.cashflowNetPaise, -75000);
+        expect(report.receivedCount, 0);
+        expect(report.sentCount, 1);
+      },
+    );
   });
 
   group('Custom-period statements', () {

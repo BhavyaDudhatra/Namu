@@ -5,10 +5,33 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v13**
 - Analyzer: clean
-- Test suite: **153/153 passing**
+- Test suite: **156/156 passing**
 - App remains fully offline; all money is integer paise; all dates are local calendar dates.
 
 ## Batches
+
+### Batch 28 - Report wording fix and Quick-entry tile
+
+**Implemented features**
+
+- Fixed inverted Reports hero wording: it used `netPeriodPaise` (sent − received) with
+  "received more" text for positive values. The hero now uses cashflow net
+  (received − sent), shows a flat icon and balanced/no-transactions wording at zero, and
+  best/worst-month subtitles are signed correctly.
+- Dashboard gains a **Quick** tile that opens the transaction form against a built-in
+  **General** entity (created lazily, reused), so small transactions never require creating
+  a contact first.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `156/156 passed` (sent-only sign regression + General entity tests).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 27 - In-form calculator and Receive quick shortcut
 
