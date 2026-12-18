@@ -9,13 +9,13 @@
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
-- Release split APKs rebuilt after Batch 33C (source `d6ed888`), all using the existing
+- Release split APKs rebuilt after Batch 34 (source `86fefd6`), all using the existing
   debug signing key: `app-arm64-v8a-release.apk` (28,055,229 bytes, SHA-256
-  `7668140240BCC1723FEDF15EC189DE664AAF19E6C0622256D8DEEA6EACC887B3`),
-  `app-armeabi-v7a-release.apk` (26,228,249 bytes, SHA-256
-  `B4361D54FD75DF400CF291E69941A2C92512C19C7033023CA2BD671A70671DA3`), and
-  `app-x86_64-release.apk` (29,612,225 bytes, SHA-256
-  `507278BC81B35532868104BA4579B0ADEBEBED9B433502485D716F72A650EB49`).
+  `B6972954CBE158BD1BF412F9BE7A9148160D9EA99C9B0A2D67226ECE46CB94E6`),
+  `app-armeabi-v7a-release.apk` (26,261,017 bytes, SHA-256
+  `2C2E7A019CC449D0C470708BB0E2C3E03D14DBB41673C5FA6115F4F91105FFBB`), and
+  `app-x86_64-release.apk` (29,677,761 bytes, SHA-256
+  `A8CA306D6C6059283015D6397363521E508EDC171F23ED84E211F8242B9A34BC`).
 - Firebase project **`namu-2026`** (user-owned, `dudhatrabhavya880@gmail.com`, project number
   `683841245770`) is now the live-sync backend. **Anonymous sign-in is enabled and verified**
   via the Identity Toolkit Admin config API (`signIn.anonymous.enabled = true`). Real
@@ -56,6 +56,8 @@
 - `dart format`: completed.
 - `flutter analyze`: `No issues found!`
 - `flutter test`: **183/183 passed**.
+- `flutter build apk --split-per-abi --release`: completed; new hashes are recorded in
+  **Current state** above. Install the rebuilt APK and retry creating a virtual book.
 
 **Commit / push**
 
