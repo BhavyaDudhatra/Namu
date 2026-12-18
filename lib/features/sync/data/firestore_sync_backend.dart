@@ -41,47 +41,64 @@ class FirestoreSyncBackend implements SyncBackend {
   @override
   Future<bool> ensureReady() => FirebaseBootstrap.ensureSignedInAnonymously();
 
-  @override
-  Future<RemoteBookMeta?> fetchMeta(String walletId) async {
-    final doc = await _metaDoc(walletId).get();
-    if (!doc.exists) return null;
-    return RemoteBookMeta.fromMap(doc.data() ?? const {});
+  /// Every Firestore call is authenticated first. A cold-start auth race can
+  /// make the very first request look anonymous, so retry exactly once after
+  /// re-establishing the token when rules report `permission-denied`.
+  Future<T> _authed<T>(Future<T> Function() operation) async {
+    if (!await ensureReady()) {
+      throw const SyncNotConfiguredException();
+    }
+    try {
+      return await operation();
+    } on FirebaseException catch (error) {
+      if (error.code != 'permission-denied') rethrow;
+      if (!await ensureReady()) rethrow;
+      return operation();
+    }
   }
 
   @override
-  Future<void> saveMeta(RemoteBookMeta meta) async {
+  Future<RemoteBookMeta?> fetchMeta(String walletId) => _authed(() async {
+    final doc = await _metaDoc(walletId).get();
+    if (!doc.exists) return null;
+    return RemoteBookMeta.fromMap(doc.data() ?? const {});
+  });
+
+  @override
+  Future<void> saveMeta(RemoteBookMeta meta) => _authed(() async {
     await _metaDoc(meta.walletId).set({
       ...meta.toMap(),
       'updatedAtServer': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
-  }
+  });
 
   @override
-  Future<List<RemoteRecord>> fetchRecords(String walletId, String kind) async {
-    final snapshot = await _records(walletId, kind).get();
-    return snapshot.docs
-        .map((doc) => RemoteRecord.fromMap(doc.id, doc.data()))
-        .toList(growable: false);
-  }
+  Future<List<RemoteRecord>> fetchRecords(String walletId, String kind) =>
+      _authed(() async {
+        final snapshot = await _records(walletId, kind).get();
+        return snapshot.docs
+            .map((doc) => RemoteRecord.fromMap(doc.id, doc.data()))
+            .toList(growable: false);
+      });
 
   @override
-  Future<void> upsertRecords(
-    String walletId,
-    List<RemoteRecord> records,
-  ) async {
-    if (records.isEmpty) return;
-    // Firestore batches cap at 500 operations; stay safely below.
-    for (var start = 0; start < records.length; start += 400) {
-      final end = (start + 400) > records.length ? records.length : start + 400;
-      final batch = _firestore.batch();
-      for (final record in records.sublist(start, end)) {
-        batch.set(
-          _records(walletId, record.kind).doc(record.syncId),
-          record.toMap(),
-          SetOptions(merge: true),
-        );
-      }
-      await batch.commit();
-    }
-  }
+  Future<void> upsertRecords(String walletId, List<RemoteRecord> records) =>
+      _authed(() async {
+        if (records.isEmpty) return;
+        // Firestore batches cap at 500 operations; stay safely below.
+        for (var start = 0; start < records.length; start += 400) {
+          final end = (start + 400) > records.length
+              ? records.length
+              : start + 400;
+          final batch = _firestore.batch();
+          for (final record in records.sublist(start, end)) {
+            batch.set(
+              _records(walletId, record.kind).doc(record.syncId),
+              record.toMap(),
+              SetOptions(merge: true),
+            );
+          }
+          await batch.commit();
+        }
+      });
 }

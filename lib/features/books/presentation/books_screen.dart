@@ -429,6 +429,10 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
     if (error is SyncNotConfiguredException) return error.message;
     if (error is ArgumentError) return '${error.message}';
     if (error is StateError) return error.message;
+    if (error.toString().contains('permission-denied')) {
+      return 'Firebase rejected this request before sign-in was ready. '
+          'Please try again; if it repeats, reinstall the latest APK.';
+    }
     return error.toString();
   }
 

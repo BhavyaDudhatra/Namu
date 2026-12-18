@@ -25,6 +25,43 @@
 
 ## Batches
 
+### Batch 34 - Fix first-call Firestore `permission-denied` on device
+
+**Diagnosis**
+
+- The user installed the release APK and creating a virtual book failed with
+  `[cloud_firestore/permission-denied] PERMISSION_DENIED: Missing or insufficient permissions.`
+- Verified the live `namu-2026` ruleset through the Firebase Rules REST API: the released
+  `cloud.firestore` ruleset is exactly the repo's `firestore.rules` and allows any
+  signed-in user on `shared_books/{walletId}` and its `entities`/`transactions`
+  subcollections. Redeploying reported the rules already up to date.
+- Root cause: on a cold start, the first Firestore request can be evaluated before the
+  anonymous Auth token has propagated to the Firestore SDK. Sign-in succeeds, but that
+  first read/write is treated as unauthenticated and rejected by the (correct) rules.
+
+**Implemented fix**
+
+- `FirebaseBootstrap.ensureSignedInAnonymously()` now forces an ID token to be available
+  and waits for the auth state to settle before reporting the backend ready.
+- `FirestoreSyncBackend` wraps every Firestore operation with an authenticated call. If
+  the first call still returns `permission-denied`, it re-establishes Auth once and retries
+  exactly once rather than surfacing a confusing rules error.
+- The UI maps a remaining `permission-denied` to a short retry/reinstall message instead of
+  raw plugin text.
+- No Firebase console change is needed: Anonymous sign-in and the published rules are
+  already correct.
+
+**Tests executed**
+
+- `dart format`: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **183/183 passed**.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
 ### Batch 33D - Final virtual-book release artifacts
 
 **Build executed**

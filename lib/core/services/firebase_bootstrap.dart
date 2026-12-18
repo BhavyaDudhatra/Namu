@@ -55,13 +55,24 @@ class FirebaseBootstrap {
   /// the book password — not the Firebase identity — protects the data,
   /// because every payload is encrypted with it. Returns false when Firebase
   /// is unavailable.
+  ///
+  /// On a cold start the first Firestore request can race ahead of the Auth
+  /// token and be evaluated as anonymous, producing `permission-denied` even
+  /// though sign-in succeeded. Force the token to exist and wait for the auth
+  /// state to settle before reporting ready.
   static Future<bool> ensureSignedInAnonymously() async {
     if (!await ensureInitialized()) return false;
     try {
-      if (FirebaseAuth.instance.currentUser == null) {
-        await FirebaseAuth.instance.signInAnonymously();
-      }
-      return FirebaseAuth.instance.currentUser != null;
+      var user = FirebaseAuth.instance.currentUser;
+      user ??= (await FirebaseAuth.instance.signInAnonymously()).user;
+      if (user == null) return false;
+      final uid = user.uid;
+      await user.getIdToken();
+      await FirebaseAuth.instance
+          .authStateChanges()
+          .timeout(const Duration(seconds: 10))
+          .firstWhere((current) => current?.uid == uid);
+      return FirebaseAuth.instance.currentUser?.uid == uid;
     } catch (_) {
       return false;
     }
