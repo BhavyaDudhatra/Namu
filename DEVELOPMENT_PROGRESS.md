@@ -48,8 +48,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `30eb599da6e65374c2092f657e1d3e4805c0980e` (`chore: streamline settings menu (35A)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 34 - Fix first-call Firestore `permission-denied` on device
 
