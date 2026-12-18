@@ -9,6 +9,13 @@
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
+- Release split APKs rebuilt after Batch 33C (source `d6ed888`), all using the existing
+  debug signing key: `app-arm64-v8a-release.apk` (28,055,229 bytes, SHA-256
+  `7668140240BCC1723FEDF15EC189DE664AAF19E6C0622256D8DEEA6EACC887B3`),
+  `app-armeabi-v7a-release.apk` (26,228,249 bytes, SHA-256
+  `B4361D54FD75DF400CF291E69941A2C92512C19C7033023CA2BD671A70671DA3`), and
+  `app-x86_64-release.apk` (29,612,225 bytes, SHA-256
+  `507278BC81B35532868104BA4579B0ADEBEBED9B433502485D716F72A650EB49`).
 - Firebase project **`namu-2026`** (user-owned, `dudhatrabhavya880@gmail.com`, project number
   `683841245770`) is now the live-sync backend. **Anonymous sign-in is enabled and verified**
   via the Identity Toolkit Admin config API (`signIn.anonymous.enabled = true`). Real
@@ -17,6 +24,22 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 33D - Final virtual-book release artifacts
+
+**Build executed**
+
+- `flutter build apk --split-per-abi --release` completed successfully against the
+  `namu-2026` Firebase config and the virtual-book code (`d6ed888`).
+- Split APKs are gitignored; hashes are recorded in **Current state** above. The debug
+  signing key is still in use, so these are test builds, not Play Store uploads.
+- `MANUAL_DEVICE_VERIFICATION_PENDING` still covers real install/share UX and the
+  two-phone NAMU key flow; no physical Android device was available in this environment.
+
+**Commit / push**
+
+- Commit: documentation only (this batch record).
+- GitHub push: pending.
 
 ### Batch 33C - Smooth virtual-book sync and key access
 
