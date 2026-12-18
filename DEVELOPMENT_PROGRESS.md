@@ -53,8 +53,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `f55edad` (`feat: wire namu-ledger Firebase project for live sync (31)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 29A - Sync identity foundation (Transaction IDs, Wallet IDs, schema v14)
 
