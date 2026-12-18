@@ -9,13 +9,13 @@
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
-- Release split APKs rebuilt after Batch 34 (source `86fefd6`), all using the existing
-  debug signing key: `app-arm64-v8a-release.apk` (28,055,229 bytes, SHA-256
-  `B6972954CBE158BD1BF412F9BE7A9148160D9EA99C9B0A2D67226ECE46CB94E6`),
-  `app-armeabi-v7a-release.apk` (26,261,017 bytes, SHA-256
-  `2C2E7A019CC449D0C470708BB0E2C3E03D14DBB41673C5FA6115F4F91105FFBB`), and
-  `app-x86_64-release.apk` (29,677,761 bytes, SHA-256
-  `A8CA306D6C6059283015D6397363521E508EDC171F23ED84E211F8242B9A34BC`).
+- Release split APKs rebuilt after Batch 35B (source `65c5374`), all using the existing
+  debug signing key: `app-arm64-v8a-release.apk` (28,054,637 bytes, SHA-256
+  `19D34D44C5A53C19AC12F4D1234751F6673EC643052D89921C97AE94D6EF8C4A`),
+  `app-armeabi-v7a-release.apk` (26,227,661 bytes, SHA-256
+  `57D77466BC33F58320782F13B824DAB8B9C2736B64BD4F1F4D838242EE75D717`), and
+  `app-x86_64-release.apk` (29,611,633 bytes, SHA-256
+  `380725D420C61FC37DBE5917207FDB221471EE487355D27541371B4F33143D2A`).
 - Firebase project **`namu-2026`** (user-owned, `dudhatrabhavya880@gmail.com`, project number
   `683841245770`) is now the live-sync backend. **Anonymous sign-in is enabled and verified**
   via the Identity Toolkit Admin config API (`signIn.anonymous.enabled = true`). Real
@@ -24,6 +24,32 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 35C - Rebuilt release APKs after Batch 35B
+
+**Build**
+
+- Ran `flutter build apk --split-per-abi --release` from source `65c5374`.
+- No source code changed in this batch; only these verified release artifacts
+  and their hashes are recorded.
+
+**Artifacts**
+
+- `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` — 28,054,637 bytes,
+  SHA-256 `19D34D44C5A53C19AC12F4D1234751F6673EC643052D89921C97AE94D6EF8C4A`
+- `build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk` — 26,227,661 bytes,
+  SHA-256 `57D77466BC33F58320782F13B824DAB8B9C2736B64BD4F1F4D838242EE75D717`
+- `build/app/outputs/flutter-apk/app-x86_64-release.apk` — 29,611,633 bytes,
+  SHA-256 `380725D420C61FC37DBE5917207FDB221471EE487355D27541371B4F33143D2A`
+
+**Verification status**
+
+- APKs still use the existing debug signing key and are gitignored. Replace with
+  a private keystore before publication.
+- Device-only checks remain `MANUAL_DEVICE_VERIFICATION_PENDING`, including
+  retesting virtual-book creation with this rebuilt APK and confirming the new
+  Settings/Dashboard flows on a physical device. No real-device verification is
+  claimed here.
 
 ### Batch 35B - Streamlined Dashboard and editable quick spends
 
