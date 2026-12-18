@@ -38,8 +38,8 @@
 
 **Commit / push**
 
-- Commit: documentation only (this batch record).
-- GitHub push: pending.
+- Commit: `bae4579` (`docs: record final virtual-book release artifacts (33D)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 33C - Smooth virtual-book sync and key access
 
