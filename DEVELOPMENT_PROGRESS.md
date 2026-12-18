@@ -48,8 +48,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `7b26c49` (`feat: switch live sync to namu-2026 project (32)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 31 - Firebase project `namu-ledger` wired for live shared-book sync
 
