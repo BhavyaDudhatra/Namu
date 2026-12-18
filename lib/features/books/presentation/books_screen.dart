@@ -14,6 +14,9 @@ import '../../sync/data/sync_crypto.dart';
 
 /// Lists ledger books and switches between them. Each book is a fully
 /// separate on-device database; switching never merges or moves data.
+///
+/// Personal books never leave this phone. Virtual books are created once and
+/// managed by every person who joins with the owner's NAMU key.
 class BooksScreen extends ConsumerWidget {
   const BooksScreen({super.key});
 
@@ -26,7 +29,7 @@ class BooksScreen extends ConsumerWidget {
         title: const Text('My books'),
         actions: [
           IconButton(
-            tooltip: 'New book',
+            tooltip: 'New personal book',
             onPressed: () => _create(context, ref),
             icon: const Icon(Icons.create_new_folder_outlined),
           ),
@@ -35,90 +38,185 @@ class BooksScreen extends ConsumerWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _create(context, ref),
         icon: const Icon(Icons.add_rounded),
-        label: const Text('New book'),
+        label: const Text('New personal book'),
       ),
       body: SafeArea(
         bottom: false,
         child: AsyncView<List<LedgerBook>>(
           value: books,
           onRetry: () => ref.invalidate(booksProvider),
-          data: (items) => ListView(
-            padding: pagePadding(context),
-            children: [
-              Text(
-                'Each book is a separate ledger on this device. Backups '
-                'always cover the currently open book.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 14),
-              const _SharedBookCard(),
-              const SizedBox(height: 14),
-              AppCard(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Column(
-                  children: [
-                    for (var i = 0; i < items.length; i++) ...[
-                      ListTile(
-                        leading: Icon(
-                          active?.id == items[i].id
-                              ? Icons.radio_button_checked_rounded
-                              : Icons.radio_button_unchecked_rounded,
-                        ),
-                        title: Text(items[i].displayName),
-                        subtitle: Text(
-                          [
-                            items[i].isDefault
-                                ? 'Default book'
-                                : 'Created ${items[i].createdAt.day}-${items[i].createdAt.month}-${items[i].createdAt.year}',
-                            if (items[i].isShared) 'Shared book',
-                          ].join(' • '),
-                        ),
-                        trailing: PopupMenuButton<String>(
-                          tooltip: 'Book actions',
-                          onSelected: (value) {
-                            if (value == 'rename') {
-                              _rename(context, ref, items[i]);
-                            } else if (value == 'delete') {
-                              _delete(context, ref, items[i]);
-                            } else if (value == 'copyWallet') {
-                              final wallet = SyncIds.formatWalletId(
-                                items[i].walletId,
-                              );
-                              Clipboard.setData(ClipboardData(text: wallet));
-                              showAppSnackBar(
-                                context,
-                                'Wallet ID copied: $wallet',
-                              );
-                            }
-                          },
-                          itemBuilder: (context) => [
-                            const PopupMenuItem(
-                              value: 'rename',
-                              child: Text('Rename'),
-                            ),
-                            if (items[i].isShared)
-                              const PopupMenuItem(
-                                value: 'copyWallet',
-                                child: Text('Copy Wallet ID'),
-                              ),
-                            if (!items[i].isDefault)
-                              const PopupMenuItem(
-                                value: 'delete',
-                                child: Text('Delete forever'),
-                              ),
-                          ],
-                        ),
-                        onTap: () => _switch(context, ref, items[i]),
-                      ),
-                      if (i < items.length - 1) const Divider(height: 1),
-                    ],
-                  ],
+          data: (items) {
+            final personal = items
+                .where((b) => b.kind == BookKind.personal)
+                .toList(growable: false);
+            final virtual = items
+                .where((b) => b.kind == BookKind.virtual)
+                .toList(growable: false);
+            return ListView(
+              padding: pagePadding(context),
+              children: [
+                Text(
+                  'Personal books stay only on this phone. Virtual books are '
+                  'shared with one NAMU key and sync across every phone that '
+                  'joins. Backups cover the currently open book.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(height: 14),
+                _VirtualBookCard(
+                  key: ValueKey(active?.id ?? -1),
+                  activeBook: active,
+                ),
+                const SizedBox(height: 6),
+                _section(
+                  context,
+                  ref,
+                  title: 'Personal books',
+                  subtitle: 'Private to this device',
+                  items: personal,
+                  active: active,
+                  emptyText: 'No personal books yet.',
+                ),
+                _section(
+                  context,
+                  ref,
+                  title: 'Virtual books',
+                  subtitle: 'Shared and synced',
+                  items: virtual,
+                  active: active,
+                  emptyText: 'No virtual books yet. Create one above.',
+                ),
+              ],
+            );
+          },
         ),
       ),
+    );
+  }
+
+  Widget _section(
+    BuildContext context,
+    WidgetRef ref, {
+    required String title,
+    required String subtitle,
+    required List<LedgerBook> items,
+    required LedgerBook? active,
+    required String emptyText,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(
+          title: title,
+          subtitle: subtitle,
+          padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
+        ),
+        if (items.isEmpty)
+          AppCard(
+            child: Text(
+              emptyText,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          )
+        else
+          AppCard(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Column(
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  _bookTile(context, ref, items[i], active),
+                  if (i < items.length - 1) const Divider(height: 1),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _bookTile(
+    BuildContext context,
+    WidgetRef ref,
+    LedgerBook book,
+    LedgerBook? active,
+  ) {
+    final isActive = active?.id == book.id;
+    final subtitle = <String>[
+      if (book.isDefault)
+        'Default book'
+      else
+        'Created ${book.createdAt.day}-${book.createdAt.month}-${book.createdAt.year}',
+      if (book.isVirtual)
+        book.isShared ? 'Virtual • synced' : 'Virtual • not connected'
+      else
+        'Personal • on this phone',
+    ].join(' • ');
+    return ListTile(
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isActive
+                ? Icons.radio_button_checked_rounded
+                : Icons.radio_button_unchecked_rounded,
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            book.isVirtual ? Icons.cloud_outlined : Icons.book_outlined,
+            size: 18,
+          ),
+        ],
+      ),
+      title: Text(book.displayName),
+      subtitle: Text(subtitle),
+      trailing: PopupMenuButton<String>(
+        tooltip: 'Book actions',
+        onSelected: (value) {
+          if (value == 'rename') {
+            _rename(context, ref, book);
+          } else if (value == 'delete') {
+            _delete(context, ref, book);
+          } else if (value == 'copyKey') {
+            _copyKey(context, ref);
+          } else if (value == 'copyWallet') {
+            final wallet = SyncIds.formatWalletId(book.walletId);
+            Clipboard.setData(ClipboardData(text: wallet));
+            showAppSnackBar(context, 'Wallet ID copied: $wallet');
+          }
+        },
+        itemBuilder: (context) => [
+          const PopupMenuItem(value: 'rename', child: Text('Rename')),
+          if (book.isShared && isActive)
+            const PopupMenuItem(value: 'copyKey', child: Text('Copy NAMU key'))
+          else if (book.isShared)
+            const PopupMenuItem(
+              value: 'copyWallet',
+              child: Text('Copy Wallet ID'),
+            ),
+          if (!book.isDefault)
+            const PopupMenuItem(value: 'delete', child: Text('Delete forever')),
+        ],
+      ),
+      onTap: () => _switch(context, ref, book),
+    );
+  }
+
+  Future<void> _copyKey(BuildContext context, WidgetRef ref) async {
+    final key = await ref.read(sharedBookServiceProvider).currentBookKey();
+    if (key == null || !context.mounted) {
+      if (context.mounted) {
+        showAppSnackBar(
+          context,
+          'Open this virtual book to copy its NAMU key.',
+          error: true,
+        );
+      }
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: key));
+    if (!context.mounted) return;
+    showAppSnackBar(
+      context,
+      'NAMU key copied — send it to your collaborators.',
     );
   }
 
@@ -143,7 +241,7 @@ class BooksScreen extends ConsumerWidget {
   Future<void> _create(BuildContext context, WidgetRef ref) async {
     final name = await _askName(
       context,
-      title: 'New book',
+      title: 'New personal book',
       hint: 'e.g. Business',
     );
     if (name == null || !context.mounted) return;
@@ -182,12 +280,16 @@ class BooksScreen extends ConsumerWidget {
     WidgetRef ref,
     LedgerBook book,
   ) async {
+    final remoteNote = book.isVirtual
+        ? ' Other phones keep their copies; delete the shared book in '
+              'Firestore to erase the server copy too.'
+        : '';
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete "${book.displayName}" forever?',
       message:
-          'This permanently deletes this book and every entry in it. '
-          'Other books are not affected. This cannot be undone.',
+          'This permanently deletes this book and every entry in it on this '
+          'phone.$remoteNote Other books are not affected. This cannot be undone.',
       confirmLabel: 'Delete forever',
       destructive: true,
       icon: Icons.delete_forever_outlined,
@@ -244,27 +346,30 @@ class BooksScreen extends ConsumerWidget {
   }
 }
 
-/// Live-sharing card for the currently open book: share it with a Wallet ID
-/// + password, join someone else's shared book, sync now, or stop sharing.
-class _SharedBookCard extends ConsumerStatefulWidget {
-  const _SharedBookCard();
+/// Card for the currently open book. Personal books explain that they are
+/// private; virtual books show their one shareable NAMU key, sync status, and
+/// sync/leave controls.
+class _VirtualBookCard extends ConsumerStatefulWidget {
+  const _VirtualBookCard({super.key, required this.activeBook});
+
+  final LedgerBook? activeBook;
 
   @override
-  ConsumerState<_SharedBookCard> createState() => _SharedBookCardState();
+  ConsumerState<_VirtualBookCard> createState() => _VirtualBookCardState();
 }
 
-class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
+class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
   SharedBookState? _shared;
+  String? _key;
   bool _loaded = false;
-  bool _busy = false;
-  bool _configured = false;
+  final bool _busy = false;
+  final bool _configured = FirebaseBootstrap.hasBeenConfigured;
 
   @override
   void initState() {
     super.initState();
-    _configured = FirebaseBootstrap.hasBeenConfigured;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _refresh(autoSync: true);
+      _refresh(autoSync: widget.activeBook?.isVirtual == true);
     });
   }
 
@@ -279,24 +384,40 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
       }
     }
     final state = await service.state();
+    final key = await service.currentBookKey();
     if (!mounted) return;
     setState(() {
       _shared = state;
+      _key = key;
       _loaded = true;
     });
   }
 
-  void _setBusy(bool value) {
-    if (!mounted) return;
-    setState(() => _busy = value);
-  }
-
-  String _errorText(Object error) {
-    if (error is SyncCryptoException) return error.message;
-    if (error is SyncNotConfiguredException) return error.message;
-    if (error is ArgumentError) return '${error.message}';
-    if (error is StateError) return error.message;
-    return error.toString();
+  Future<T?> _runBusy<T>(
+    Future<T> action, {
+    String message = 'Working…',
+  }) async {
+    if (!mounted) return null;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AlertDialog(
+        content: Row(
+          children: [
+            const CircularProgressIndicator(strokeWidth: 2),
+            const SizedBox(width: 14),
+            Expanded(child: Text(message)),
+          ],
+        ),
+      ),
+    );
+    try {
+      return await action;
+    } finally {
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+    }
   }
 
   void _handleError(Object error) {
@@ -308,158 +429,170 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
     showAppSnackBar(context, _errorText(error), error: true);
   }
 
+  String _errorText(Object error) {
+    if (error is SyncCryptoException) return error.message;
+    if (error is SyncNotConfiguredException) return error.message;
+    if (error is ArgumentError) return '${error.message}';
+    if (error is StateError) return error.message;
+    return error.toString();
+  }
+
   String _formatDateTime(DateTime d) {
     String two(int v) => v.toString().padLeft(2, '0');
     return '${two(d.day)}-${two(d.month)}-${d.year} ${two(d.hour)}:${two(d.minute)}';
   }
 
-  Future<void> _copyWallet(String formatted) async {
-    await Clipboard.setData(ClipboardData(text: formatted));
-    if (!mounted) return;
-    showAppSnackBar(context, 'Wallet ID copied: $formatted');
-  }
-
-  Future<void> _shareWallet(String formatted) async {
-    await SharePlus.instance.share(
-      ShareParams(
-        text:
-            'Join my NAMU shared book.\n'
-            'Wallet ID: $formatted\n'
-            'In NAMU open Settings > My books > Join a shared book, enter '
-            'this Wallet ID and the book password (I will send the password '
-            'separately).',
-        subject: 'NAMU Wallet ID',
-      ),
+  Future<void> _createVirtual() async {
+    final name = await showAppTextFieldDialog(
+      context: context,
+      title: 'New virtual book',
+      hint: 'e.g. Family expenses',
+      label: 'Book name',
+      maxLength: 40,
     );
-  }
-
-  Future<void> _shareBook() async {
-    final password = await _askBookPassword();
-    if (password == null || !mounted) return;
-    _setBusy(true);
+    if (name == null || !mounted) return;
     try {
-      final formatted = await ref
-          .read(sharedBookServiceProvider)
-          .shareCurrentBook(password: password);
-      await _refresh();
+      final result = await _runBusy(
+        ref.read(sharedBookServiceProvider).createVirtualBook(name: name),
+        message: 'Creating virtual book…',
+      );
+      if (result == null || !mounted) return;
+      // Show the key before invalidating book providers: the card is keyed by
+      // active book id and will be rebuilt once the new book becomes active.
+      await _showKeyDialog(result.key, created: true);
       ref.invalidate(booksProvider);
       ref.invalidate(activeBookProvider);
-      if (!mounted) return;
-      _setBusy(false);
-      await _showWalletDialog(formatted);
+      ref.read(dataRevisionProvider.notifier).bump();
+      await ref.read(appSettingsProvider.notifier).reload();
+      await _refresh();
     } catch (error) {
-      _setBusy(false);
       _handleError(error);
     }
   }
 
-  Future<String?> _askBookPassword() async {
-    final passwordController = TextEditingController();
-    final confirmController = TextEditingController();
-    String? errorText;
-    final result = await showDialog<String>(
+  Future<void> _joinVirtual() async {
+    final key = await showAppTextFieldDialog(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Share this book'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Set a password for this shared book. Anyone joining needs '
-                'this Wallet ID and the password. The data itself is '
-                'encrypted with this password.',
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Book password',
-                  hintText: 'At least 4 characters',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: confirmController,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Confirm password',
-                ),
-              ),
-              if (errorText != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  errorText!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final password = passwordController.text;
-                if (password.length < 4) {
-                  setDialogState(
-                    () => errorText =
-                        'Use at least 4 characters so it is hard to guess.',
-                  );
-                  return;
-                }
-                if (password != confirmController.text) {
-                  setDialogState(() => errorText = 'Passwords do not match.');
-                  return;
-                }
-                Navigator.pop(context, password);
-              },
-              child: const Text('Share book'),
-            ),
-          ],
-        ),
-      ),
+      title: 'Join a virtual book',
+      hint: 'NAMU1-XXXXXXXXXXXX-…',
+      label: 'NAMU book key',
+      maxLength: 300,
     );
-    passwordController.dispose();
-    confirmController.dispose();
-    return result;
+    if (key == null || !mounted) return;
+    try {
+      final book = await _runBusy(
+        ref.read(sharedBookServiceProvider).joinVirtualBook(key: key),
+        message: 'Joining virtual book…',
+      );
+      if (book == null || !mounted) return;
+      ref.invalidate(booksProvider);
+      ref.invalidate(activeBookProvider);
+      ref.read(dataRevisionProvider.notifier).bump();
+      await ref.read(appSettingsProvider.notifier).reload();
+      if (!mounted) return;
+      showAppSnackBar(context, 'Joined "${book.displayName}".');
+      Navigator.of(context).pop();
+    } catch (error) {
+      _handleError(error);
+    }
   }
 
-  Future<void> _showWalletDialog(String formatted) async {
+  Future<void> _syncNow() async {
+    try {
+      final result = await _runBusy(
+        ref.read(sharedBookServiceProvider).syncNow(),
+        message: 'Syncing…',
+      );
+      if (result == null) return;
+      if (result.pulled > 0 && mounted) {
+        ref.read(dataRevisionProvider.notifier).bump();
+      }
+      await _refresh();
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        'Synced: ${result.pulled} received, ${result.pushed} sent.',
+      );
+    } catch (error) {
+      _handleError(error);
+    }
+  }
+
+  Future<void> _stopSharing() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Leave this virtual book?',
+      message:
+          'This phone stops syncing and the book becomes personal here. '
+          'Your local entries stay exactly as they are, and the other phones '
+          'keep their copies.',
+      confirmLabel: 'Leave book',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await _runBusy(
+        ref.read(sharedBookServiceProvider).stopSharingCurrentBook(),
+        message: 'Leaving book…',
+      );
+      ref.invalidate(booksProvider);
+      ref.invalidate(activeBookProvider);
+      ref.read(dataRevisionProvider.notifier).bump();
+      await _refresh();
+      if (!mounted) return;
+      showAppSnackBar(context, 'Left the virtual book on this phone.');
+    } catch (error) {
+      _handleError(error);
+    }
+  }
+
+  Future<void> _copyKey(String key) async {
+    await Clipboard.setData(ClipboardData(text: key));
+    if (!mounted) return;
+    showAppSnackBar(context, 'NAMU key copied.');
+  }
+
+  Future<void> _shareKey(String key) async {
+    await SharePlus.instance.share(
+      ShareParams(
+        text:
+            'Join my NAMU virtual book.\n'
+            'Open NAMU > Settings > My books > Join a virtual book and paste '
+            'this key:\n$key\n\n'
+            'Anyone with this key can add, edit and delete entries in the '
+            'book, so share it only with people you trust.',
+        subject: 'NAMU virtual book key',
+      ),
+    );
+  }
+
+  Future<void> _showKeyDialog(String key, {required bool created}) async {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Your Wallet ID'),
+        title: Text(created ? 'Your virtual book is ready' : 'NAMU book key'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SelectableText(
-              formatted,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-              ),
+            Text(
+              created
+                  ? 'Send this one key to everyone who should manage the '
+                        'book. They paste it in My books > Join a virtual book.'
+                  : 'Send this key only to people you trust — it gives full '
+                        'access to the book.',
             ),
-            const SizedBox(height: 10),
-            const Text(
-              'Send this Wallet ID to your friend. Send the book password '
-              'in a separate message, so one leaked message cannot open '
-              'the book. On their phone: Settings > My books > Join a '
-              'shared book.',
+            const SizedBox(height: 12),
+            SelectableText(
+              key,
+              style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () async {
-              await _copyWallet(formatted);
+              await _copyKey(key);
               if (context.mounted) Navigator.pop(context);
             },
             child: const Text('Copy'),
@@ -467,7 +600,7 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
           TextButton(
             onPressed: () async {
               Navigator.pop(context);
-              await _shareWallet(formatted);
+              await _shareKey(key);
             },
             child: const Text('Share'),
           ),
@@ -480,126 +613,6 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
     );
   }
 
-  Future<void> _joinBook() async {
-    final walletController = TextEditingController();
-    final passwordController = TextEditingController();
-    final result = await showDialog<(String, String)>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Join a shared book'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter the Wallet ID and book password the owner shared '
-              'with you. A new book with their data will appear on this '
-              'phone and stay in sync.',
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: walletController,
-              autofocus: true,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: 'Wallet ID',
-                hintText: 'XXXX-XXXX-XXXX',
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: passwordController,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Book password'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, (
-              walletController.text.trim(),
-              passwordController.text,
-            )),
-            child: const Text('Join book'),
-          ),
-        ],
-      ),
-    );
-    walletController.dispose();
-    passwordController.dispose();
-    if (result == null || !mounted) return;
-
-    _setBusy(true);
-    try {
-      final book = await ref
-          .read(sharedBookServiceProvider)
-          .joinBook(walletIdInput: result.$1, password: result.$2);
-      ref.invalidate(booksProvider);
-      ref.invalidate(activeBookProvider);
-      ref.read(dataRevisionProvider.notifier).bump();
-      await ref.read(appSettingsProvider.notifier).reload();
-      if (!mounted) return;
-      _setBusy(false);
-      showAppSnackBar(context, 'Joined shared book "${book.displayName}".');
-      Navigator.of(context).pop();
-    } catch (error) {
-      _setBusy(false);
-      _handleError(error);
-    }
-  }
-
-  Future<void> _syncNow() async {
-    _setBusy(true);
-    try {
-      final result = await ref.read(sharedBookServiceProvider).syncNow();
-      if (result.pulled > 0 && mounted) {
-        ref.read(dataRevisionProvider.notifier).bump();
-      }
-      await _refresh();
-      if (!mounted) return;
-      _setBusy(false);
-      showAppSnackBar(
-        context,
-        'Synced: ${result.pulled} received, ${result.pushed} sent.',
-      );
-    } catch (error) {
-      _setBusy(false);
-      _handleError(error);
-    }
-  }
-
-  Future<void> _stopSharing() async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Stop sharing this book?',
-      message:
-          'This phone will stop syncing the book. Your local copy stays '
-          'exactly as it is, and other phones keep their copies. The '
-          'server copy remains in Firestore until the owner deletes it '
-          'there.',
-      confirmLabel: 'Stop sharing',
-      destructive: true,
-    );
-    if (!confirmed || !mounted) return;
-    _setBusy(true);
-    try {
-      await ref.read(sharedBookServiceProvider).stopSharingCurrentBook();
-      ref.invalidate(booksProvider);
-      ref.invalidate(activeBookProvider);
-      await _refresh();
-      if (!mounted) return;
-      _setBusy(false);
-      showAppSnackBar(context, 'Stopped sharing on this phone.');
-    } catch (error) {
-      _setBusy(false);
-      _handleError(error);
-    }
-  }
-
   void _showSetup() {
     showDialog<void>(
       context: context,
@@ -607,23 +620,18 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
         title: const Text('Set up live sharing'),
         content: const SingleChildScrollView(
           child: SelectableText(
-            'Live sharing uses your own free Firebase project — NAMU has '
-            'no server of its own, and until setup nothing leaves this '
-            'phone.\n\n'
-            '1. Go to console.firebase.google.com and create a project.\n'
-            '2. Add an Android app with package name com.namuapp.namu.\n'
-            '3. In this project folder run:\n'
+            'Live sharing uses your own free Firebase project — NAMU has no '
+            'server of its own, and nothing leaves this phone until a '
+            'virtual book is created.\n\n'
+            '1. Create a Firebase project and add an Android app with package '
+            'name com.namuapp.namu.\n'
+            '2. In this project folder run:\n'
             '   dart pub global activate flutterfire_cli\n'
             '   flutterfire configure\n'
-            '   (this writes lib/firebase_options.dart — never commit '
-            'real keys you do not want public.)\n'
-            '4. Firebase console > Firestore Database > Create database, '
-            'then paste the rules from firestore.rules (repo root) into '
-            'the Rules tab and publish.\n'
-            '5. Authentication > Sign-in method > enable Anonymous.\n'
-            '6. Rebuild NAMU and reopen My books.\n\n'
-            'After that, sharing needs no accounts: a Wallet ID plus the '
-            'book password you choose is all your friend enters.',
+            '3. Create a Firestore database and publish firestore.rules from '
+            'the repo root.\n'
+            '4. In Authentication, enable Anonymous sign-in.\n'
+            '5. Rebuild NAMU and reopen My books.',
           ),
         ),
         actions: [
@@ -639,9 +647,10 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final active = widget.activeBook;
     final shared = _shared;
     final isShared = shared?.enabled == true;
-    final formatted = shared?.formattedWalletId;
+    final key = _key;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -651,7 +660,7 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
               const Icon(Icons.cloud_sync_outlined),
               const SizedBox(width: 10),
               Text(
-                'Live shared book',
+                'Virtual book',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -659,7 +668,12 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
             ],
           ),
           const SizedBox(height: 10),
-          if (!_loaded)
+          if (active == null)
+            Text(
+              'Open a book to see its sharing options.',
+              style: theme.textTheme.bodySmall,
+            )
+          else if (!_loaded)
             const Row(
               children: [
                 SizedBox(
@@ -668,37 +682,17 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
                 SizedBox(width: 10),
-                Text('Checking sharing status…'),
+                Text('Checking book status…'),
               ],
             )
-          else if (!_configured && !isShared)
+          else if (active.isPersonal)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Live sync is not set up in this build yet. NAMU works '
-                  'fully offline until you connect your own Firebase '
-                  'project (free tier is enough).',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 10),
-                FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _showSetup,
-                  icon: const Icon(Icons.settings_outlined),
-                  label: const Text('How to set it up'),
-                ),
-              ],
-            )
-          else if (!isShared)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Share this book with a Wallet ID and password. Your '
-                  'friend enters them on their phone and can view, add, '
-                  'edit and delete transactions — changes sync between '
-                  'phones. Payloads are encrypted with the book '
-                  'password.',
+                  '"${active.displayName}" is personal — it never leaves '
+                  'this phone. Create a virtual book to let several people '
+                  'manage one ledger, or join someone else\'s with their key.',
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),
@@ -707,16 +701,40 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
                   runSpacing: 10,
                   children: [
                     FilledButton.icon(
-                      onPressed: _busy ? null : _shareBook,
-                      icon: const Icon(Icons.share_outlined),
-                      label: const Text('Share this book'),
+                      onPressed: _busy ? null : _createVirtual,
+                      icon: const Icon(Icons.cloud_outlined),
+                      label: const Text('Create virtual book'),
                     ),
                     OutlinedButton.icon(
-                      onPressed: _busy ? null : _joinBook,
-                      icon: const Icon(Icons.group_add_outlined),
-                      label: const Text('Join a shared book'),
+                      onPressed: _busy ? null : _joinVirtual,
+                      icon: const Icon(Icons.key_outlined),
+                      label: const Text('Join with key'),
                     ),
                   ],
+                ),
+                if (!_configured) ...[
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _showSetup,
+                    child: const Text('How live sharing works'),
+                  ),
+                ],
+              ],
+            )
+          else if (!isShared || key == null)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'This virtual book is not connected on this phone. Join '
+                  'again with the owner\'s key to sync it.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _joinVirtual,
+                  icon: const Icon(Icons.key_outlined),
+                  label: const Text('Join with key'),
                 ),
               ],
             )
@@ -724,41 +742,43 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Wallet ID', style: theme.textTheme.labelMedium),
+                Text('NAMU key', style: theme.textTheme.labelMedium),
                 const SizedBox(height: 4),
                 Row(
                   children: [
                     Expanded(
                       child: SelectableText(
-                        formatted ?? '',
+                        key,
+                        maxLines: 2,
                         style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.2,
+                          fontSize: 12.5,
+                          fontFamily: 'monospace',
                         ),
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Copy Wallet ID',
-                      onPressed: _busy || formatted == null
-                          ? null
-                          : () => _copyWallet(formatted),
+                      tooltip: 'Copy NAMU key',
+                      onPressed: _busy ? null : () => _copyKey(key),
                       icon: const Icon(Icons.copy_outlined),
                     ),
                     IconButton(
-                      tooltip: 'Share Wallet ID',
-                      onPressed: _busy || formatted == null
-                          ? null
-                          : () => _shareWallet(formatted),
+                      tooltip: 'Share NAMU key',
+                      onPressed: _busy ? null : () => _shareKey(key),
                       icon: const Icon(Icons.share_outlined),
                     ),
                   ],
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  shared!.lastSyncedAt == null
+                  'Everyone with this key can manage this book. '
+                  'Wallet ID: ${shared?.formattedWalletId ?? '—'}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  shared?.lastSyncedAt == null
                       ? 'Not synced yet on this phone.'
-                      : 'Last synced: ${_formatDateTime(shared.lastSyncedAt!)}',
+                      : 'Last synced: ${_formatDateTime(shared!.lastSyncedAt!)}',
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),
@@ -768,18 +788,19 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
                   children: [
                     FilledButton.icon(
                       onPressed: _busy ? null : _syncNow,
-                      icon: _busy
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.sync_outlined),
+                      icon: const Icon(Icons.sync_outlined),
                       label: const Text('Sync now'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => _showKeyDialog(key, created: false),
+                      icon: const Icon(Icons.key_outlined),
+                      label: const Text('Show key'),
                     ),
                     TextButton(
                       onPressed: _busy ? null : _stopSharing,
-                      child: const Text('Stop sharing'),
+                      child: const Text('Leave book'),
                     ),
                   ],
                 ),
@@ -793,4 +814,41 @@ class _SharedBookCardState extends ConsumerState<_SharedBookCard> {
       ),
     );
   }
+}
+
+/// Small reusable prompt for a book name or a pasted NAMU key.
+Future<String?> showAppTextFieldDialog({
+  required BuildContext context,
+  required String title,
+  required String hint,
+  required String label,
+  required int maxLength,
+}) async {
+  final controller = TextEditingController();
+  final result = await showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        maxLength: maxLength,
+        maxLines: maxLength > 100 ? 3 : 1,
+        decoration: InputDecoration(labelText: label, hintText: hint),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, controller.text.trim()),
+          child: const Text('Continue'),
+        ),
+      ],
+    ),
+  );
+  controller.dispose();
+  if (result == null || result.isEmpty) return null;
+  return result;
 }

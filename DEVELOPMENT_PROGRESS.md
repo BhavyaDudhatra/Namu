@@ -15,6 +15,39 @@
 
 ## Batches
 
+### Batch 33B - My books UI: personal vs virtual, create/join with one key
+
+**Implemented features**
+
+- **My books** is now explicitly split into **Personal books** (private to this device)
+  and **Virtual books** (shared and synced). Each row shows which kind it is; virtual
+  rows show whether they are connected or not connected on this phone.
+- The sharing card is virtual-book specific:
+  - on a personal book it offers **Create virtual book** / **Join with key** and explains
+    that personal books never leave the phone;
+  - on a connected virtual book it shows the **single NAMU key** with copy/share actions,
+    Wallet ID, last-synced time, **Sync now**, **Show key**, and **Leave book**;
+  - on an unconnected virtual book it offers to join again with the key.
+- Creating a virtual book shows the generated key immediately in a dialog with copy/share
+  actions; the share text explains that the key gives full manage access. Joining needs
+  only that one pasted key — no separate password step.
+- Per-book menu offers **Copy NAMU key** for the active shared book, or **Copy Wallet ID**
+  for other shared books. Deleting a virtual book warns that other phones keep their
+  copies and the server copy must be deleted in Firestore.
+- Busy operations show a blocking progress dialog so a flaky network cannot produce
+  double submissions; Firebase setup guidance is kept for builds without config.
+
+**Tests executed**
+
+- `dart format`: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **182/182 passed** (no regressions in book, sync, or key tests).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
 ### Batch 33A - Virtual book foundation (kinds, one-string keys, service APIs)
 
 **Implemented features**
