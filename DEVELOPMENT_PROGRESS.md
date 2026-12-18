@@ -9,8 +9,9 @@
 - App remains offline-first; live shared-book sync (Wallet ID + password via Firebase
   Firestore) is opt-in per book. All money is integer paise; dates are local calendar dates.
 - Firebase project **`namu-2026`** (user-owned, `dudhatrabhavya880@gmail.com`, project number
-  `683841245770`) is now the live-sync backend; one manual console toggle remains before
-  sharing works end-to-end: enable **Authentication → Sign-in method → Anonymous** (see Batch 32).
+  `683841245770`) is now the live-sync backend. **Anonymous sign-in is enabled and verified**
+  via the Identity Toolkit Admin config API (`signIn.anonymous.enabled = true`); two-phone
+  sharing still needs real-device verification (see Batch 32).
 
 ## Batches
 
@@ -29,11 +30,9 @@
 - The earlier `namu-ledger` project was only the fallback while waiting for these details; no
   app data was in it (no devices had synced). It remains untouched in Firebase as a stale
   workspace project and is no longer referenced by the repo.
-- **Human step still required:** the free-tier Auth config is console-gated (Admin config API
-  returns 404 until initialized). Open
-  https://console.firebase.google.com/project/namu-2026/authentication → **Get started** →
-  **Sign-in method** → enable **Anonymous** → Save. Then Wallet ID share/join works; until
-  then the app stays fully offline-first and shows a sign-in failure instead of syncing.
+- The free-tier Auth config was console-gated, so the user initialized it in the console and
+  enabled **Anonymous** sign-in. Re-checked via the Identity Toolkit Admin config API:
+  `signIn.anonymous.enabled = true`. The app can now sign in anonymously for live sync.
 - Real two-phone verification remains `MANUAL_DEVICE_VERIFICATION_PENDING`.
 
 **Tests executed**
