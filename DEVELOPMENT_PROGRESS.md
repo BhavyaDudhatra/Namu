@@ -65,8 +65,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `bec062765eb160611f7ac9d9a1a6aac5f04323a7` (`feat: persist and manage quick spends (35B)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 35A - Streamlined Settings
 
