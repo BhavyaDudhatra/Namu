@@ -377,6 +377,20 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE TABLE quick_spends (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        description TEXT NOT NULL,
+        icon_name TEXT NOT NULL DEFAULT 'payments',
+        amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (amount_paise >= 0),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
       CREATE TABLE sync_tombstones (
         sync_id TEXT PRIMARY KEY,
         kind TEXT NOT NULL CHECK (kind IN ('entity', 'transaction')),
@@ -474,6 +488,9 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_template_tags_tag ON template_tags (tag_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_quick_spends_active ON quick_spends (is_deleted, sort_order)',
     );
 
     await _seedDefaults(db);
@@ -919,6 +936,28 @@ class AppDatabase {
             )
           ''');
           break;
+        case 14:
+          // Additive: quick spends are preferences, not ledger rows. Existing
+          // books keep every transaction and gain an empty table; the built-in
+          // presets are seeded idempotently on first repository use.
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS quick_spends (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              label TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              description TEXT NOT NULL,
+              icon_name TEXT NOT NULL DEFAULT 'payments',
+              amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (amount_paise >= 0),
+              sort_order INTEGER NOT NULL DEFAULT 0,
+              is_deleted INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)),
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_quick_spends_active '
+            'ON quick_spends (is_deleted, sort_order)',
+          );
+          break;
         default:
           break;
       }
@@ -981,6 +1020,7 @@ class AppDatabase {
       await txn.delete('entity_phones');
       await txn.delete('template_tags');
       await txn.delete('transaction_templates');
+      await txn.delete('quick_spends');
       await txn.delete('recurring_occurrences');
       await txn.delete('recurring_rule_tags');
       await txn.delete('recurring_rules');

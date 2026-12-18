@@ -1,0 +1,261 @@
+import 'package:sqflite/sqflite.dart';
+
+import '../../../core/constants/app_constants.dart';
+import '../../../core/database/app_database.dart';
+import 'quick_spends.dart';
+
+enum QuickSpendSort { manual, amountDesc, amountAsc, label }
+
+extension QuickSpendSortX on QuickSpendSort {
+  String get label => switch (this) {
+    QuickSpendSort.manual => 'Custom order',
+    QuickSpendSort.amountDesc => 'Amount: high to low',
+    QuickSpendSort.amountAsc => 'Amount: low to high',
+    QuickSpendSort.label => 'Name A–Z',
+  };
+}
+
+class QuickSpendListArgs {
+  const QuickSpendListArgs({
+    this.query = '',
+    this.sort = QuickSpendSort.manual,
+  });
+
+  final String query;
+  final QuickSpendSort sort;
+
+  @override
+  bool operator ==(Object other) =>
+      other is QuickSpendListArgs && other.query == query && other.sort == sort;
+
+  @override
+  int get hashCode => Object.hash(query, sort);
+}
+
+/// CRUD for persisted quick spends.
+///
+/// Deleting is a soft delete so the built-in presets are never resurrected by
+/// the idempotent seed step. No financial totals are stored here: the amount
+/// is only a form prefill and a sortable/filterable preference in integer paise.
+class QuickSpendRepository {
+  QuickSpendRepository(this._database);
+
+  final AppDatabase _database;
+
+  static const String table = 'quick_spends';
+
+  static Future<void> seedDefaults(DatabaseExecutor db) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    var order = 0;
+    for (final preset in quickSpendPresets) {
+      await db.insert(table, {
+        'label': preset.label,
+        'description': preset.description,
+        'icon_name': preset.iconName,
+        'amount_paise': 0,
+        'sort_order': order++,
+        'is_deleted': 0,
+        'created_at': now,
+        'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
+  }
+
+  Future<void> ensureSeeded() async {
+    final db = await _database.database;
+    await seedDefaults(db);
+  }
+
+  Future<List<QuickSpend>> all({
+    String query = '',
+    QuickSpendSort sort = QuickSpendSort.manual,
+  }) async {
+    await ensureSeeded();
+    final db = await _database.database;
+    final search = query.trim();
+    final where = <String>['is_deleted = 0'];
+    final args = <Object?>[];
+    if (search.isNotEmpty) {
+      final like = '%$search%';
+      where.add(
+        '(label COLLATE NOCASE LIKE ? OR description COLLATE NOCASE LIKE ?)',
+      );
+      args.addAll([like, like]);
+    }
+    final orderBy = switch (sort) {
+      QuickSpendSort.manual => 'sort_order ASC, id ASC',
+      QuickSpendSort.amountDesc =>
+        'amount_paise DESC, label COLLATE NOCASE ASC',
+      QuickSpendSort.amountAsc => 'amount_paise ASC, label COLLATE NOCASE ASC',
+      QuickSpendSort.label => 'label COLLATE NOCASE ASC, id ASC',
+    };
+    final rows = await db.query(
+      table,
+      where: where.join(' AND '),
+      whereArgs: args,
+      orderBy: orderBy,
+    );
+    return [for (final row in rows) QuickSpend.fromMap(row)];
+  }
+
+  Future<QuickSpend?> getById(int id) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      table,
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return QuickSpend.fromMap(rows.first);
+  }
+
+  Future<int> create({
+    required String label,
+    required String description,
+    required String iconName,
+    required int amountPaise,
+  }) async {
+    final values = _values(
+      label: label,
+      description: description,
+      iconName: iconName,
+      amountPaise: amountPaise,
+    );
+    final db = await _database.database;
+    return db.transaction<int>((txn) async {
+      await _rejectDuplicateLabel(txn, values['label'] as String);
+      final nextOrder =
+          Sqflite.firstIntValue(
+            await txn.rawQuery(
+              'SELECT COALESCE(MAX(sort_order), -1) + 1 FROM $table '
+              'WHERE is_deleted = 0',
+            ),
+          ) ??
+          0;
+      final now = DateTime.now().toUtc().toIso8601String();
+      return txn.insert(table, {
+        ...values,
+        'sort_order': nextOrder,
+        'is_deleted': 0,
+        'created_at': now,
+        'updated_at': now,
+      });
+    });
+  }
+
+  Future<void> update({
+    required int id,
+    required String label,
+    required String description,
+    required String iconName,
+    required int amountPaise,
+  }) async {
+    final values = _values(
+      label: label,
+      description: description,
+      iconName: iconName,
+      amountPaise: amountPaise,
+    );
+    final db = await _database.database;
+    await db.transaction<void>((txn) async {
+      final existing = await txn.query(
+        table,
+        columns: ['id'],
+        where: 'id = ? AND is_deleted = 0',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (existing.isEmpty) {
+        throw ArgumentError('That quick spend no longer exists.');
+      }
+      await _rejectDuplicateLabel(
+        txn,
+        values['label'] as String,
+        excludeId: id,
+      );
+      await txn.update(
+        table,
+        {...values, 'updated_at': DateTime.now().toUtc().toIso8601String()},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+  }
+
+  Future<void> delete(int id) async {
+    final db = await _database.database;
+    await db.update(
+      table,
+      {'is_deleted': 1, 'updated_at': DateTime.now().toUtc().toIso8601String()},
+      where: 'id = ? AND is_deleted = 0',
+      whereArgs: [id],
+    );
+  }
+
+  /// Called after a quick-spend transaction is saved, so the next tap starts
+  /// with the amount the user actually entered.
+  Future<void> rememberAmount(int id, int amountPaise) async {
+    if (amountPaise <= 0) return;
+    final db = await _database.database;
+    await db.update(
+      table,
+      {
+        'amount_paise': amountPaise,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      where: 'id = ? AND is_deleted = 0',
+      whereArgs: [id],
+    );
+  }
+
+  Map<String, Object?> _values({
+    required String label,
+    required String description,
+    required String iconName,
+    required int amountPaise,
+  }) {
+    final cleanLabel = label.trim();
+    if (cleanLabel.isEmpty) {
+      throw ArgumentError('Quick spend name cannot be empty.');
+    }
+    if (cleanLabel.length > 40) {
+      throw ArgumentError('Quick spend name must be 40 characters or fewer.');
+    }
+    if (amountPaise < 0 || amountPaise > AppConstants.maxAmountPaise) {
+      throw ArgumentError('Enter a valid quick spend amount.');
+    }
+    final cleanDescription = description.trim().isEmpty
+        ? cleanLabel
+        : description.trim();
+    return {
+      'label': cleanLabel,
+      'description': cleanDescription,
+      'icon_name': QuickSpendIcons.isValid(iconName)
+          ? iconName
+          : QuickSpendIcons.fallbackKey,
+      'amount_paise': amountPaise,
+    };
+  }
+
+  Future<void> _rejectDuplicateLabel(
+    DatabaseExecutor db,
+    String label, {
+    int? excludeId,
+  }) async {
+    final where = excludeId == null
+        ? 'label COLLATE NOCASE = ?'
+        : 'label COLLATE NOCASE = ? AND id != ?';
+    final args = excludeId == null ? [label] : [label, excludeId];
+    final rows = await db.query(
+      table,
+      columns: ['id'],
+      where: where,
+      whereArgs: args,
+      limit: 1,
+    );
+    if (rows.isNotEmpty) {
+      throw ArgumentError('A quick spend named "$label" already exists.');
+    }
+  }
+}

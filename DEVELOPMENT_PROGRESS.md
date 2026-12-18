@@ -3,9 +3,9 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v14**
+- Database schema: **v15**
 - Analyzer: clean
-- Test suite: **183/183 passing**
+- Test suite: **189/189 passing**
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
@@ -24,6 +24,49 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 35B - Streamlined Dashboard and editable quick spends
+
+**Implemented features**
+
+- Removed the redundant `Quick` and `Add entity` tiles from the dashboard action
+  row above Quick spends. No entity, transaction or setting data was deleted.
+- Quick spends are now persisted in an additive `quick_spends` table instead of
+  being compile-time constants. The original eight everyday spends are seeded
+  idempotently once; custom rows can be added, edited and soft-deleted from the
+  new `Manage` sheet.
+- Each quick spend stores its own icon key, description and amount in integer
+  paise. The dashboard tiles show the saved amount (or `Set amount`), and the
+  manager can filter by name/description and sort by custom order, amount
+  high-to-low, amount low-to-high, or name.
+- Tapping a quick spend prefills the transaction form from its stored amount and
+  non-recoverable `General` send draft. If the saved amount is changed in the
+  form, the quick spend remembers the amount actually used for next time.
+- Deleting a shortcut only removes the shortcut; transactions already recorded
+  with that description remain in the ledger. Soft deletion also prevents the
+  built-in presets from being resurrected by the seed step.
+- Backups include `quick_spends`; restore, manifest counts, encrypted backup,
+  and `clearAllData` handle the new table. Older backups without the table
+  restore normally and are re-seeded on first use.
+
+**Database migrations**
+
+- v14 -> v15 is additive: `quick_spends` table and
+  `idx_quick_spends_active` index only. No transaction, entity or ledger table
+  is rewritten.
+- All amounts remain integer paise; `FinanceService` remains untouched.
+
+**Tests executed**
+
+- `dart format` on all changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **189/189 passed** (new repository CRUD, filter/sort,
+  soft-delete, backup round-trip and v14->v15 migration coverage).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 35A - Streamlined Settings
 

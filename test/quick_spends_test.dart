@@ -13,6 +13,7 @@ void main() {
       for (final preset in quickSpendPresets) {
         expect(preset.label.trim(), isNotEmpty);
         expect(preset.description.trim(), isNotEmpty);
+        expect(QuickSpendIcons.isValid(preset.iconName), isTrue);
       }
       // The everyday tiles the feature exists for.
       expect(labels, containsAll(['Lunch', 'Shoes', 'Tea']));
@@ -36,6 +37,42 @@ void main() {
       final draft = shoes.draftFor(generalEntityId: 7, lastAmountPaise: 149900);
       expect(draft.amountPaise, 149900);
       expect(draft.description, 'Shoes');
+    });
+  });
+
+  group('Persisted quick spends', () {
+    test('draft uses the stored amount and icon key', () {
+      final now = DateTime(2026, 1, 2, 3, 4);
+      final spend = QuickSpend(
+        id: 1,
+        label: 'Lunch',
+        description: 'Lunch',
+        iconName: 'restaurant',
+        amountPaise: 12550,
+        sortOrder: 0,
+        createdAt: now,
+        updatedAt: now,
+      );
+      final draft = spend.draftFor(generalEntityId: 9);
+      expect(spend.icon, QuickSpendIcons.iconFor('restaurant'));
+      expect(draft.entityId, 9);
+      expect(draft.amountPaise, 12550);
+      expect(draft.description, 'Lunch');
+      expect(draft.isRecoverable, isFalse);
+      expect(spend.toMap()['amount_paise'], 12550);
+      expect(spend.toMap()['is_deleted'], 0);
+    });
+
+    test('map decoding tolerates older rows without amount or flags', () {
+      final spend = QuickSpend.fromMap({
+        'id': 7,
+        'label': 'Old preset',
+        'description': 'Old preset',
+        'icon_name': 'unknown-icon',
+      });
+      expect(spend.amountPaise, 0);
+      expect(spend.isDeleted, isFalse);
+      expect(spend.icon, QuickSpendIcons.iconFor('payments'));
     });
   });
 

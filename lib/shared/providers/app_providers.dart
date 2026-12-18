@@ -12,6 +12,8 @@ import '../../core/services/security_service.dart';
 import '../../features/activity/data/activity_log_repository.dart';
 import '../../features/books/data/books_repository.dart';
 import '../../features/dashboard/data/dashboard_repository.dart';
+import '../../features/dashboard/data/quick_spend_repository.dart';
+import '../../features/dashboard/data/quick_spends.dart';
 import '../../features/entities/data/contact_import_repository.dart';
 import '../../features/entities/data/entity_repository.dart';
 import '../../features/reminders/data/reminder_repository.dart';
@@ -171,6 +173,21 @@ final templateRepositoryProvider = Provider<TemplateRepository>(
     ref.watch(activityLogRepositoryProvider),
   ),
 );
+
+final quickSpendRepositoryProvider = Provider<QuickSpendRepository>(
+  (ref) => QuickSpendRepository(ref.watch(appDatabaseProvider)),
+);
+
+final quickSpendsProvider =
+    FutureProvider.family<List<QuickSpend>, QuickSpendListArgs>((
+      ref,
+      args,
+    ) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(quickSpendRepositoryProvider)
+          .all(query: args.query, sort: args.sort);
+    });
 
 final settlementRepositoryProvider = Provider<SettlementRepository>(
   (ref) => SettlementRepository(

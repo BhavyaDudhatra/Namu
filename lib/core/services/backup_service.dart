@@ -32,6 +32,7 @@ class RestoreResult {
     this.recurringRules = 0,
     this.recurringOccurrences = 0,
     this.templates = 0,
+    this.quickSpends = 0,
     this.payableAllocations = 0,
     this.entityGroups = 0,
     this.entityPhones = 0,
@@ -48,6 +49,7 @@ class RestoreResult {
   final int recurringRules;
   final int recurringOccurrences;
   final int templates;
+  final int quickSpends;
   final int payableAllocations;
   final int entityGroups;
   final int entityPhones;
@@ -126,6 +128,7 @@ class BackupService {
         'template_tags',
         orderBy: 'template_id ASC, tag_id ASC',
       ),
+      'quick_spends': await db.query('quick_spends', orderBy: 'id ASC'),
     };
 
     // Copy attachment files into the archive and make every stored path
@@ -173,6 +176,7 @@ class BackupService {
       'recurringRules': tables['recurring_rules']!.length,
       'recurringOccurrences': tables['recurring_occurrences']!.length,
       'templates': tables['transaction_templates']!.length,
+      'quickSpends': tables['quick_spends']!.length,
     };
 
     final manifest = <String, Object?>{
@@ -370,6 +374,7 @@ class BackupService {
       'recurring_occurrences',
       'transaction_templates',
       'template_tags',
+      'quick_spends',
     ]) {
       tables[key] = _readRows(tablesValue[key]);
     }
@@ -429,6 +434,7 @@ class BackupService {
       await txn.delete('entity_phones');
       await txn.delete('template_tags');
       await txn.delete('transaction_templates');
+      await txn.delete('quick_spends');
       await txn.delete('recurring_occurrences');
       await txn.delete('recurring_rule_tags');
       await txn.delete('recurring_rules');
@@ -473,6 +479,9 @@ class BackupService {
       }
       for (final row in tables['template_tags']!) {
         await _insertRestored(txn, 'template_tags', row);
+      }
+      for (final row in tables['quick_spends']!) {
+        await _insertRestored(txn, 'quick_spends', row);
       }
       for (final row in tables['transactions']!) {
         await _insertRestored(txn, 'transactions', row);
@@ -542,6 +551,7 @@ class BackupService {
       recurringRules: tables['recurring_rules']!.length,
       recurringOccurrences: tables['recurring_occurrences']!.length,
       templates: tables['transaction_templates']!.length,
+      quickSpends: tables['quick_spends']!.length,
       payableAllocations: tables['payable_allocations']!.length,
       entityGroups: tables['entity_groups']!.length,
       entityPhones: tables['entity_phones']!.length,
