@@ -20,7 +20,7 @@ class BooksRepository {
     final databasesPath = await getDatabasesPath();
     final db = await openDatabase(
       p.join(databasesPath, registryFileName),
-      version: 2,
+      version: 3,
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE books (
@@ -29,7 +29,9 @@ class BooksRepository {
             file_name TEXT NOT NULL UNIQUE,
             created_at TEXT NOT NULL,
             is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
-            wallet_id TEXT
+            wallet_id TEXT,
+            kind TEXT NOT NULL DEFAULT 'personal'
+              CHECK (kind IN ('personal', 'virtual'))
           )
         ''');
         await db.execute('''
@@ -43,6 +45,17 @@ class BooksRepository {
         if (oldVersion < 2) {
           // Wallet ID of a live-shared book (nullable; local books stay NULL).
           await db.execute('ALTER TABLE books ADD COLUMN wallet_id TEXT');
+        }
+        if (oldVersion < 3) {
+          // Personal vs virtual book. Previously "shared" was implied by a
+          // Wallet ID; backfill those rows so existing shares keep working.
+          await db.execute(
+            "ALTER TABLE books ADD COLUMN kind TEXT NOT NULL DEFAULT 'personal'",
+          );
+          await db.execute(
+            "UPDATE books SET kind = 'virtual' "
+            "WHERE wallet_id IS NOT NULL AND TRIM(wallet_id) <> ''",
+          );
         }
       },
     );
@@ -101,7 +114,10 @@ class BooksRepository {
     return await byId(id) ?? fallback;
   }
 
-  Future<LedgerBook> create(String name) async {
+  Future<LedgerBook> create(
+    String name, {
+    BookKind kind = BookKind.personal,
+  }) async {
     final clean = name.trim();
     if (clean.isEmpty) throw ArgumentError('Book name cannot be empty.');
     await ensureDefaultBook();
@@ -112,12 +128,14 @@ class BooksRepository {
       'file_name': fileName,
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'is_default': 0,
+      'kind': kind.name,
     });
     return LedgerBook(
       id: id,
       name: clean,
       fileName: fileName,
       createdAt: DateTime.now(),
+      kind: kind,
     );
   }
 
@@ -129,6 +147,18 @@ class BooksRepository {
     await db.update(
       'books',
       {'wallet_id': (clean == null || clean.isEmpty) ? null : clean},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// Changes a book's kind without moving any of its data. Used when a
+  /// personal book starts sharing (becomes virtual) or a virtual book leaves.
+  Future<void> setKind(int id, BookKind kind) async {
+    final db = await _db;
+    await db.update(
+      'books',
+      {'kind': kind.name},
       where: 'id = ?',
       whereArgs: [id],
     );

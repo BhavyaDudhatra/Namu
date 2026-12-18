@@ -15,6 +15,38 @@
 
 ## Batches
 
+### Batch 33A - Virtual book foundation (kinds, one-string keys, service APIs)
+
+**Implemented features**
+
+- Books now carry an explicit `BookKind`: `personal` (stays on this device) or
+  `virtual` (created once, joined by others with one key). The book registry migrates to
+  v3: the new `kind` column defaults to `personal`, and every pre-existing book with a
+  Wallet ID is backfilled to `virtual`, so earlier shared books keep working unchanged.
+  The main app database stays at schema v14 — no ledger data is moved or rewritten.
+- Added `BookKeyCodec`: a virtual book's owner shares **one NAMU key**
+  (`NAMU1-<wallet>-<base64 secret>`). New virtual books get a random 256-bit secret
+  instead of a short remembered password, so a single pasted message is both convenient
+  and strong. The Wallet ID is still only the address; the secret is what encrypts data.
+  Legacy Wallet ID + password sharing remains supported.
+- `SharedBookService` gains `createVirtualBook(name, secret?)`, `joinVirtualBook(key)` and
+  `currentBookKey()`. Sharing a book marks it virtual; leaving/stopping sharing returns it
+  to personal. Joined books are always virtual. All existing sync guarantees (stable sync
+  IDs, encrypted payloads, pull-then-push last-write-wins, tombstones) are unchanged.
+
+**Tests executed**
+
+- `dart format`: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **182/182 passed**, including new NAMU-key round-trip/validation tests,
+  personal-vs-virtual registry tests, and an end-to-end owner-creates → second-phone-joins
+  → both-edit virtual book test.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
 ### Batch 32 - Live sync moved to user-owned project `namu-2026`
 
 **Configuration**

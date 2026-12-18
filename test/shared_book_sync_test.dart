@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:namu/core/database/app_database.dart';
+import 'package:namu/core/utils/book_key.dart';
 import 'package:namu/core/utils/sync_ids.dart';
 import 'package:namu/features/activity/data/activity_log_repository.dart';
 import 'package:namu/features/books/data/books_repository.dart';
@@ -303,5 +304,76 @@ void main() {
     await serviceB.syncNow();
     final bAfter = await transactions.getById(bTx.id);
     expect(bAfter!.amountPaise, 30000);
+  });
+
+  test('a virtual book is created once and joined with a single key', () async {
+    final serviceA = makeService(<String, String>{}, booksA);
+    final created = await serviceA.createVirtualBook(
+      name: 'Family ledger',
+      secret: 'fixed-strong-secret',
+    );
+
+    expect(created.book.isVirtual, isTrue);
+    expect((await booksA.byId(created.book.id))!.kind, BookKind.virtual);
+    final parsed = BookKeyCodec.decode(created.key);
+    expect(parsed.secret, 'fixed-strong-secret');
+    expect(
+      parsed.formattedWalletId,
+      (await serviceA.state()).formattedWalletId,
+    );
+    expect(await serviceA.currentBookKey(), created.key);
+
+    // The owner enters the first transaction in the new virtual book.
+    final entityId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Ravi',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 12000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:15',
+      description: 'Lunch',
+    );
+    await serviceA.syncNow();
+
+    // A second person joins with only the copied key.
+    final serviceB = makeService(<String, String>{}, booksB);
+    final joined = await serviceB.joinVirtualBook(key: created.key);
+    expect(joined.isVirtual, isTrue);
+    expect((await booksB.byId(joined.id))!.kind, BookKind.virtual);
+
+    final bTxs = await transactions.query(const TransactionFilter());
+    expect(bTxs, hasLength(1));
+    expect(bTxs.single.description, 'Lunch');
+    expect(bTxs.single.entityName, 'Ravi');
+    expect(await serviceB.currentBookKey(), created.key);
+
+    // And either person can keep managing it afterwards.
+    await transactions.update(
+      id: bTxs.single.id,
+      entityId: bTxs.single.entityId,
+      type: bTxs.single.type,
+      amountPaise: 15000,
+      paymentModeKey: bTxs.single.paymentModeKey,
+      date: bTxs.single.date,
+      time: bTxs.single.time,
+      description: 'Lunch',
+      isRecoverable: bTxs.single.isRecoverable,
+      isRepayable: bTxs.single.isRepayable,
+    );
+    await serviceB.syncNow();
+    await booksA.switchTo(created.book);
+    await serviceA.syncNow();
+    expect(
+      (await transactions.query(const TransactionFilter())).single.amountPaise,
+      15000,
+    );
   });
 }

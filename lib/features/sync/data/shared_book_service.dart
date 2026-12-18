@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/utils/book_key.dart';
 import '../../../core/utils/sync_ids.dart';
 import '../../../shared/models/book.dart';
 import '../../books/data/books_repository.dart';
@@ -155,9 +156,61 @@ class SharedBookService {
     if (books != null) {
       final active = await books.activeBook();
       await books.setWalletId(active.id, wallet);
+      // A book that starts sharing is virtual from now on, never personal.
+      await books.setKind(active.id, BookKind.virtual);
     }
     await syncNow();
     return SyncIds.formatWalletId(wallet);
+  }
+
+  /// Creates an empty virtual book, shares it immediately, and returns the
+  /// single key the owner sends to everyone who should manage it. A random
+  /// 256-bit secret is used when none is supplied — much stronger than a
+  /// remembered password, and the joiner only has to paste one string.
+  Future<({LedgerBook book, String key})> createVirtualBook({
+    required String name,
+    String? secret,
+  }) async {
+    final books = _books;
+    if (books == null) {
+      throw StateError('Creating a virtual book is unavailable right now.');
+    }
+    final effectiveSecret = secret ?? BookKeyCodec.newSecret();
+    if (effectiveSecret.length < 4) {
+      throw ArgumentError(
+        'A virtual book needs a secret of at least 4 characters.',
+      );
+    }
+    final created = await books.create(name, kind: BookKind.virtual);
+    await books.switchTo(created);
+    final formattedWallet = await shareCurrentBook(password: effectiveSecret);
+    final current = await books.byId(created.id) ?? created;
+    return (
+      book: current.copyWith(kind: BookKind.virtual),
+      key: BookKeyCodec.encode(
+        walletId: formattedWallet,
+        secret: effectiveSecret,
+      ),
+    );
+  }
+
+  /// Joins a virtual book from the one key its owner shared.
+  Future<LedgerBook> joinVirtualBook({required String key}) async {
+    final parts = BookKeyCodec.decode(key);
+    return joinBook(
+      walletIdInput: parts.formattedWalletId,
+      password: parts.secret,
+    );
+  }
+
+  /// The one-string key for the currently open virtual book, reconstructed
+  /// from its Wallet ID and the secret kept in this phone's secure storage.
+  Future<String?> currentBookKey() async {
+    final current = await state();
+    if (!current.enabled || current.walletId == null) return null;
+    final secret = await _readSecret(_secretKey(current.walletId!));
+    if (secret == null || secret.isEmpty) return null;
+    return BookKeyCodec.encode(walletId: current.walletId!, secret: secret);
   }
 
   /// Joins a shared book by Wallet ID + password: creates a new local book
@@ -201,7 +254,7 @@ class SharedBookService {
     final name = (meta.displayName != null && meta.displayName!.isNotEmpty)
         ? meta.displayName!
         : 'Shared book';
-    final book = await books.create(name);
+    final book = await books.create(name, kind: BookKind.virtual);
     await books.switchTo(book);
     await _settings.setMany({
       AppConstants.settingSyncWalletId: wallet,
@@ -237,6 +290,7 @@ class SharedBookService {
     if (books != null) {
       final active = await books.activeBook();
       await books.setWalletId(active.id, null);
+      await books.setKind(active.id, BookKind.personal);
     }
   }
 

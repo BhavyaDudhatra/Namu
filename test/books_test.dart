@@ -6,6 +6,7 @@ import 'package:namu/core/database/app_database.dart';
 import 'package:namu/features/activity/data/activity_log_repository.dart';
 import 'package:namu/features/books/data/books_repository.dart';
 import 'package:namu/features/entities/data/entity_repository.dart';
+import 'package:namu/shared/models/book.dart';
 import 'package:namu/shared/models/enums.dart';
 import 'package:namu/shared/models/ledger_entity.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -64,6 +65,22 @@ void main() {
       expect(fallback.fileName, AppConstants.databaseName);
       expect((await books.activeBook()).id, fallback.id);
       expect(await books.all(), hasLength(1));
+    });
+
+    test('personal and virtual books are distinct kinds', () async {
+      final personal = await books.create('My private ledger');
+      expect(personal.kind, BookKind.personal);
+      expect(personal.isPersonal, isTrue);
+
+      final virtual = await books.create(
+        'Family ledger',
+        kind: BookKind.virtual,
+      );
+      expect(virtual.isVirtual, isTrue);
+      expect((await books.byId(virtual.id))!.kind, BookKind.virtual);
+
+      await books.setKind(personal.id, BookKind.virtual);
+      expect((await books.byId(personal.id))!.isVirtual, isTrue);
     });
 
     test('books are isolated ledgers that switch without merging', () async {
