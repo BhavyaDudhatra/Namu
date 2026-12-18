@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -10,29 +9,22 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/attachment_service.dart';
 import '../../../core/services/backup_service.dart';
-import '../../../core/services/csv_import_service.dart';
-import '../../../core/services/csv_service.dart';
-import '../../../core/services/currency_service.dart';
 import '../../../core/services/excel_export_service.dart';
 import '../../../core/services/encrypted_backup_service.dart';
 import '../../../core/services/excel_import_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/security_service.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/utils/app_date.dart';
 import '../../../shared/models/app_settings.dart';
 import '../../../shared/models/filters.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/export_sheet.dart';
-import '../../activity/presentation/activity_log_screen.dart';
 import '../../books/presentation/books_screen.dart';
 import '../../security/presentation/pin_setup_screen.dart';
-import '../../transactions/presentation/organization_screen.dart';
 import '../../transactions/presentation/payment_modes_screen.dart';
 import '../../transactions/presentation/recurring_screen.dart';
 import '../../transactions/presentation/templates_screen.dart';
-import '../../transactions/presentation/trash_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -71,69 +63,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _ThemeSelector(settings: settings),
                 const SizedBox(height: 12),
                 _LanguageTile(settings: settings),
-                const SectionTitle(title: 'Reminders & notifications'),
-                AppCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  child: Column(
-                    children: [
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        value: settings.notificationsEnabled,
-                        onChanged: _busy
-                            ? null
-                            : (value) => _run(
-                                'Updating notifications…',
-                                () => ref
-                                    .read(appSettingsProvider.notifier)
-                                    .setNotificationsEnabled(value),
-                              ),
-                        title: const Text('Local notifications'),
-                        subtitle: const Text(
-                          'Due-date reminders scheduled on this device',
-                        ),
-                        secondary: const Icon(
-                          Icons.notifications_active_outlined,
-                        ),
-                      ),
-                      Divider(height: 1, color: AppColors.lineColor(context)),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.schedule_rounded),
-                        title: const Text('Reminder time'),
-                        subtitle: Text(
-                          AppDate.displayTime(settings.reminderTime),
-                        ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        enabled: settings.notificationsEnabled && !_busy,
-                        onTap: () => _pickReminderTime(settings),
-                      ),
-                    ],
-                  ),
-                ),
-                const SectionTitle(
-                  title: 'Organization',
-                  subtitle: 'Optional categories and tags for your entries',
-                ),
-                AppCard(
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.category_outlined),
-                    title: const Text('Categories & tags'),
-                    subtitle: const Text(
-                      'Create labels, then select them while adding a transaction',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const OrganizationScreen(),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
                 AppCard(
                   child: ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -193,39 +122,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _DataCard(
                   settings: settings,
                   busy: _busy,
-                  onRefreshRates: _refreshRates,
-                  onCreateBackup: _createBackup,
-                  onRestore: _restoreBackup,
                   onCreateEncryptedBackup: _createEncryptedBackup,
                   onRestoreEncrypted: _restoreEncryptedBackup,
                   onExportExcel: _exportExcel,
                   onImportExcel: _importExcel,
-                  onExportCsv: _exportCsv,
-                  onImportCsv: _importCsv,
-                  onOpenTrash: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const TrashScreen()),
-                  ),
                   onAutoBackupChanged: (value) => ref
                       .read(appSettingsProvider.notifier)
                       .setAutoLocalBackupEnabled(value),
                   onClearData: _clearData,
-                ),
-                const SizedBox(height: 12),
-                AppCard(
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.history_rounded),
-                    title: const Text('Activity log'),
-                    subtitle: const Text(
-                      'Every change recorded on this device',
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const ActivityLogScreen(),
-                      ),
-                    ),
-                  ),
                 ),
                 const SizedBox(height: 12),
                 AppCard(
@@ -269,105 +173,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         });
       }
     }
-  }
-
-  Future<void> _pickReminderTime(AppSettings settings) async {
-    final parts = settings.reminderTime.split(':');
-    final initial = TimeOfDay(
-      hour: int.tryParse(parts.first) ?? 9,
-      minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
-    );
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: initial,
-      helpText: 'Daily reminder notification time',
-    );
-    if (picked == null) return;
-    final value =
-        '${picked.hour.toString().padLeft(2, '0')}:'
-        '${picked.minute.toString().padLeft(2, '0')}';
-    await _run(
-      'Rescheduling reminders…',
-      () => ref.read(appSettingsProvider.notifier).setReminderTime(value),
-    );
-  }
-
-  Future<void> _refreshRates() async {
-    await _run('Updating exchange rates…', () async {
-      final rates = await CurrencyService(ref.read(settingsRepositoryProvider))
-          .currentRates(refresh: true);
-      ref.read(dataRevisionProvider.notifier).bump();
-      if (!mounted) return;
-      showAppSnackBar(
-        context,
-        rates.stale
-            ? 'Could not fetch live rates — using cached rates.'
-            : 'Exchange rates updated.',
-      );
-    });
-  }
-
-  Future<void> _createBackup() async {
-    await _run('Preparing backup…', () async {
-      final service = BackupService(ref.read(appDatabaseProvider));
-      final bytes = await service.createBackupBytes();
-      await ref.read(appSettingsProvider.notifier).markBackupCompleted();
-      if (!mounted) return;
-      await showExportOptions(
-        context,
-        bytes: bytes,
-        fileName:
-            'NAMU_backup_${_fileStamp(DateTime.now())}'
-            '.${AppConstants.backupExtension}',
-        mimeType: 'application/zip',
-        title: 'Save NAMU backup',
-        subtitle:
-            'One file with all entities, transactions, reminders and '
-            'attachment files.',
-      );
-    });
-  }
-
-  Future<void> _restoreBackup() async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Restore from backup?',
-      message:
-          'This replaces the current ledger with the contents of a NAMU '
-          'backup file. A safety copy of your current data is created first, '
-          'but the current view will change.',
-      confirmLabel: 'Choose file',
-      icon: Icons.restore_rounded,
-    );
-    if (!confirmed) return;
-
-    final file = await _pickFile(
-      title: 'Select NAMU backup',
-      extensions: const ['zip', 'namu'],
-    );
-    if (file == null) return;
-    await _run('Validating backup…', () async {
-      final bytes = await _readFile(file);
-      final service = BackupService(ref.read(appDatabaseProvider));
-      final manifest = await service.inspect(bytes);
-      if (!mounted) return;
-      final confirmedRestore = await _confirmManifest(manifest);
-      if (!confirmedRestore) return;
-      final result = await service.restore(bytes: bytes);
-      ref.read(dataRevisionProvider.notifier).bump();
-      final settings = ref.read(appSettingsProvider).value;
-      await ref.read(appSettingsProvider.notifier).reload();
-      await ref
-          .read(reminderRepositoryProvider)
-          .rescheduleAllPending(
-            notificationTime:
-                ref.read(appSettingsProvider).value?.reminderTime ??
-                settings?.reminderTime ??
-                AppConstants.defaultReminderTime,
-          );
-      if (!mounted) return;
-      await _showRestoreResult(result);
-    });
   }
 
   Future<String?> _promptPassword({required bool confirm}) async {
@@ -493,58 +298,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) return;
       await _showRestoreResult(result);
     });
-  }
-
-  Future<bool> _confirmManifest(Map<String, Object?> manifest) async {
-    final counts = manifest['counts'];
-    final created =
-        manifest['createdAtLocal'] as String? ??
-        (manifest['createdAt'] as String? ?? '');
-    String countOf(String key) {
-      if (counts is Map) return '${counts[key] ?? 0}';
-      return '0';
-    }
-
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.fact_check_outlined),
-        title: const Text('Backup verified'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Created: ${created.isEmpty ? 'unknown' : created}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 10),
-            _BackupCount(label: 'Entities', value: countOf('entities')),
-            _BackupCount(label: 'Transactions', value: countOf('transactions')),
-            _BackupCount(label: 'Attachments', value: countOf('attachments')),
-            _BackupCount(label: 'Reminders', value: countOf('reminders')),
-            const SizedBox(height: 10),
-            Text(
-              'A safety backup of your current data will be saved before the '
-              'restore. This cannot be undone from inside the app.',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: AppColors.muted(context), height: 1.4),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Restore now'),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
   }
 
   Future<void> _showRestoreResult(RestoreResult result) async {
@@ -684,94 +437,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
       );
     });
-  }
-
-  Future<void> _exportCsv() async {
-    final transactions = await ref
-        .read(transactionRepositoryProvider)
-        .query(const TransactionFilter(sort: TransactionSort.oldest));
-    final csv = CsvService.transactionsToCsv(transactions);
-    if (!mounted) return;
-    await showExportOptions(
-      context,
-      bytes: Uint8List.fromList(utf8.encode(csv)),
-      fileName: ExcelExportService.transactionsFileName('NAMU_transactions'),
-      mimeType: 'text/csv',
-      title: 'Export transactions CSV',
-      subtitle:
-          'Same columns as the Excel transactions sheet, including '
-          'obligation and due-date fields.',
-    );
-  }
-
-  Future<void> _importCsv() async {
-    final file = await _pickFile(
-      title: 'Select transactions CSV',
-      extensions: const ['csv', 'txt'],
-    );
-    if (file == null) return;
-    await _run('Importing CSV…', () async {
-      final bytes = await _readFile(file);
-      final service = CsvImportService(
-        ref.read(entityRepositoryProvider),
-        ref.read(transactionRepositoryProvider),
-        ref.read(organizationRepositoryProvider),
-        ref.read(paymentModeRepositoryProvider),
-      );
-      final result = await service.importText(utf8.decode(bytes));
-      ref.read(dataRevisionProvider.notifier).bump();
-      if (!mounted) return;
-      await _showImportResult(result);
-    });
-  }
-
-  Future<void> _showImportResult(ExcelImportResult result) async {
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: Icon(
-          result.failed == 0
-              ? Icons.check_circle_outline_rounded
-              : Icons.info_outline_rounded,
-        ),
-        title: const Text('Import finished'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(result.summary),
-            if (result.messages.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 140,
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final message in result.messages.take(20))
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            '· $message',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: AppColors.muted(context)),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
-          ),
-        ],
-      ),
-    );
   }
 
   Future<void> _clearData() async {
@@ -1393,38 +1058,25 @@ class _DataCard extends StatelessWidget {
   const _DataCard({
     required this.settings,
     required this.busy,
-    required this.onRefreshRates,
-    required this.onCreateBackup,
-    required this.onRestore,
     required this.onCreateEncryptedBackup,
     required this.onRestoreEncrypted,
     required this.onExportExcel,
     required this.onImportExcel,
-    required this.onExportCsv,
-    required this.onImportCsv,
-    required this.onOpenTrash,
     required this.onAutoBackupChanged,
     required this.onClearData,
   });
 
   final AppSettings settings;
   final bool busy;
-  final VoidCallback onRefreshRates;
-  final Future<void> Function() onCreateBackup;
-  final Future<void> Function() onRestore;
   final Future<void> Function() onCreateEncryptedBackup;
   final Future<void> Function() onRestoreEncrypted;
   final Future<void> Function() onExportExcel;
   final Future<void> Function() onImportExcel;
-  final Future<void> Function() onExportCsv;
-  final Future<void> Function() onImportCsv;
-  final VoidCallback onOpenTrash;
   final ValueChanged<bool> onAutoBackupChanged;
   final Future<void> Function() onClearData;
 
   @override
   Widget build(BuildContext context) {
-    final lastBackup = settings.lastBackupAt;
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: Column(
@@ -1438,46 +1090,6 @@ class _DataCard extends StatelessWidget {
             ),
             value: settings.autoLocalBackupEnabled,
             onChanged: busy ? null : onAutoBackupChanged,
-          ),
-          Divider(height: 1, color: AppColors.lineColor(context)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.currency_exchange_rounded),
-            title: const Text('Exchange rates'),
-            subtitle: const Text(
-              'Live INR rates, cached on this device for offline use',
-            ),
-            trailing: IconButton(
-              tooltip: 'Refresh rates now',
-              onPressed: busy ? null : onRefreshRates,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-            enabled: !busy,
-          ),
-          Divider(height: 1, color: AppColors.lineColor(context)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.backup_outlined),
-            title: const Text('Create backup file'),
-            subtitle: Text(
-              lastBackup == null
-                  ? 'Database + attachments in one .namu.zip file'
-                  : 'Last backup ${AppDate.displayDate(lastBackup)} at '
-                        '${AppDate.displayTime(AppDate.isoTime(lastBackup))}',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            enabled: !busy,
-            onTap: busy ? null : onCreateBackup,
-          ),
-          Divider(height: 1, color: AppColors.lineColor(context)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.restore_rounded),
-            title: const Text('Restore from backup'),
-            subtitle: const Text('Validated before anything is replaced'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            enabled: !busy,
-            onTap: busy ? null : onRestore,
           ),
           Divider(height: 1, color: AppColors.lineColor(context)),
           ListTile(
@@ -1522,40 +1134,6 @@ class _DataCard extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             enabled: !busy,
             onTap: busy ? null : onImportExcel,
-          ),
-          Divider(height: 1, color: AppColors.lineColor(context)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.table_view_outlined),
-            title: const Text('Export transactions CSV'),
-            subtitle: const Text(
-              'Plain-text spreadsheet with the same columns as Excel',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            enabled: !busy,
-            onTap: busy ? null : onExportCsv,
-          ),
-          Divider(height: 1, color: AppColors.lineColor(context)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.upload_outlined),
-            title: const Text('Import transactions from CSV'),
-            subtitle: const Text('Safe to repeat — duplicates are skipped'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            enabled: !busy,
-            onTap: busy ? null : onImportCsv,
-          ),
-          Divider(height: 1, color: AppColors.lineColor(context)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.delete_outline_rounded),
-            title: const Text('Trash'),
-            subtitle: const Text(
-              'Restore deleted entries or delete them forever',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            enabled: !busy,
-            onTap: busy ? null : onOpenTrash,
           ),
           Divider(height: 1, color: AppColors.lineColor(context)),
           ListTile(

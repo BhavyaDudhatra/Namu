@@ -25,6 +25,32 @@
 
 ## Batches
 
+### Batch 35A - Streamlined Settings
+
+**Implemented features**
+
+- Settings now shows only the requested entries: edit profile, appearance (system/light/dark),
+  language (English/Gujarati/Hindi), payment modes, transaction templates, recurring
+  transactions, security (app PIN/biometric unlock), automatic local backup, create encrypted
+  backup, restore encrypted backup, export complete Excel workbook, import transactions from
+  Excel, clear all data, My books, and About.
+- Removed Settings tiles only for local notifications, reminder time, Categories & tags,
+  exchange rates, create backup file, restore from backup, CSV export/import, trash, and
+  activity log. Their services, screens, saved settings and data remain intact in the app;
+  no stored records were deleted.
+- No database schema change in this batch.
+
+**Tests executed**
+
+- `dart format` on the changed Dart file: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **183/183 passed**.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
 ### Batch 34 - Fix first-call Firestore `permission-denied` on device
 
 **Diagnosis**
