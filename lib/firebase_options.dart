@@ -53,10 +53,10 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBk-iMOmDWXEeL7Tfp1vJuPsWzi5srC-Jw',
-    appId: '1:903564009640:android:5c790cc32924786dd5e29d',
-    messagingSenderId: '903564009640',
-    projectId: 'namu-ledger',
-    storageBucket: 'namu-ledger.firebasestorage.app',
+    apiKey: 'AIzaSyDTmZ6yDcJFPcH-ilpE5fEcgQrUdX7xG4I',
+    appId: '1:683841245770:android:5349c73d6aaa45ec014cb3',
+    messagingSenderId: '683841245770',
+    projectId: 'namu-2026',
+    storageBucket: 'namu-2026.firebasestorage.app',
   );
 }

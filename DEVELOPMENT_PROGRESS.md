@@ -8,11 +8,48 @@
 - Test suite: **176/176 passing**
 - App remains offline-first; live shared-book sync (Wallet ID + password via Firebase
   Firestore) is opt-in per book. All money is integer paise; dates are local calendar dates.
-- Firebase project **`namu-ledger`** is created and the Android app is wired for live sync;
-  one manual console toggle remains before sharing works end-to-end: enable
-  **Authentication → Sign-in method → Anonymous** (see Batch 31).
+- Firebase project **`namu-2026`** (user-owned, `dudhatrabhavya880@gmail.com`, project number
+  `683841245770`) is now the live-sync backend; one manual console toggle remains before
+  sharing works end-to-end: enable **Authentication → Sign-in method → Anonymous** (see Batch 32).
 
 ## Batches
+
+### Batch 32 - Live sync moved to user-owned project `namu-2026`
+
+**Configuration**
+
+- The user supplied their own Firebase project details (email `dudhatrabhavya880@gmail.com`,
+  project `namu-2026`, number `683841245770`). Firebase CLI was re-authenticated with that
+  account via the non-interactive paste-a-code flow; `projects:list` confirms the exact project.
+- The Cloud Firestore API was enabled, the `(default)` database created in `asia-south1`
+  (Mumbai), and `firestore.rules` recompiled and deployed to `namu-2026`.
+- `.firebaserc`, `firebase.json`, `android/app/google-services.json` and
+  `lib/firebase_options.dart` now point to `namu-2026` (Android app ID
+  `1:683841245770:android:5349c73d6aaa45ec014cb3`). Gradle plugin wiring is unchanged.
+- The earlier `namu-ledger` project was only the fallback while waiting for these details; no
+  app data was in it (no devices had synced). It remains untouched in Firebase as a stale
+  workspace project and is no longer referenced by the repo.
+- **Human step still required:** the free-tier Auth config is console-gated (Admin config API
+  returns 404 until initialized). Open
+  https://console.firebase.google.com/project/namu-2026/authentication → **Get started** →
+  **Sign-in method** → enable **Anonymous** → Save. Then Wallet ID share/join works; until
+  then the app stays fully offline-first and shows a sign-in failure instead of syncing.
+- Real two-phone verification remains `MANUAL_DEVICE_VERIFICATION_PENDING`.
+
+**Tests executed**
+
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `176/176 passed`
+- Fresh release split APKs rebuilt against `namu-2026`:
+  - `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` (27,989,669 bytes),
+    SHA-256 `DCA308859B3FBAC1E989ACD9FE5EED52E23FAE30822F6C62BF913CD9D319DB8B`
+  - `app-armeabi-v7a-release.apk` (26,228,225 bytes) and `app-x86_64-release.apk`
+    (29,612,197 bytes). APKs are gitignored; signing still uses the debug key.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 31 - Firebase project `namu-ledger` wired for live shared-book sync
 
