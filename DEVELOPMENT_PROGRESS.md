@@ -45,8 +45,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `f7c68db` (`feat: split personal and virtual books in My books UI (33B)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 33A - Virtual book foundation (kinds, one-string keys, service APIs)
 
