@@ -47,8 +47,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `d6ed888` (`feat: sync all joined virtual books and copy any book key (33C)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 33B - My books UI: personal vs virtual, create/join with one key
 
