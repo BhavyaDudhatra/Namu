@@ -59,8 +59,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `86fefd6` (`fix: wait for Firebase auth token before Firestore calls (34)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 33D - Final virtual-book release artifacts
 
