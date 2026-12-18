@@ -51,6 +51,11 @@
   Settings/Dashboard flows on a physical device. No real-device verification is
   claimed here.
 
+**Commit / push**
+
+- Commit: `57a33d661cc15f0263752bde350f3f573583d50d` (`docs: record rebuilt release APKs (35C)`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
 ### Batch 35B - Streamlined Dashboard and editable quick spends
 
 **Implemented features**
