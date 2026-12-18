@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../core/services/firebase_bootstrap.dart';
-import '../../../core/utils/sync_ids.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
@@ -176,22 +175,13 @@ class BooksScreen extends ConsumerWidget {
           } else if (value == 'delete') {
             _delete(context, ref, book);
           } else if (value == 'copyKey') {
-            _copyKey(context, ref);
-          } else if (value == 'copyWallet') {
-            final wallet = SyncIds.formatWalletId(book.walletId);
-            Clipboard.setData(ClipboardData(text: wallet));
-            showAppSnackBar(context, 'Wallet ID copied: $wallet');
+            _copyKeyForBook(context, ref, book);
           }
         },
         itemBuilder: (context) => [
           const PopupMenuItem(value: 'rename', child: Text('Rename')),
-          if (book.isShared && isActive)
-            const PopupMenuItem(value: 'copyKey', child: Text('Copy NAMU key'))
-          else if (book.isShared)
-            const PopupMenuItem(
-              value: 'copyWallet',
-              child: Text('Copy Wallet ID'),
-            ),
+          if (book.isShared)
+            const PopupMenuItem(value: 'copyKey', child: Text('Copy NAMU key')),
           if (!book.isDefault)
             const PopupMenuItem(value: 'delete', child: Text('Delete forever')),
         ],
@@ -200,13 +190,18 @@ class BooksScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _copyKey(BuildContext context, WidgetRef ref) async {
-    final key = await ref.read(sharedBookServiceProvider).currentBookKey();
-    if (key == null || !context.mounted) {
+  Future<void> _copyKeyForBook(
+    BuildContext context,
+    WidgetRef ref,
+    LedgerBook book,
+  ) async {
+    final key = await ref.read(sharedBookServiceProvider).keyForBook(book);
+    if (key == null) {
       if (context.mounted) {
         showAppSnackBar(
           context,
-          'Open this virtual book to copy its NAMU key.',
+          'No NAMU key is stored on this phone for "${book.displayName}". '
+          'Ask the owner to resend it.',
           error: true,
         );
       }

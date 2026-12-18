@@ -5,15 +5,50 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v14**
 - Analyzer: clean
-- Test suite: **176/176 passing**
-- App remains offline-first; live shared-book sync (Wallet ID + password via Firebase
-  Firestore) is opt-in per book. All money is integer paise; dates are local calendar dates.
+- Test suite: **183/183 passing**
+- App remains offline-first; live virtual-book sync (single NAMU key, with legacy
+  Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
+  All money is integer paise; dates are local calendar dates.
 - Firebase project **`namu-2026`** (user-owned, `dudhatrabhavya880@gmail.com`, project number
   `683841245770`) is now the live-sync backend. **Anonymous sign-in is enabled and verified**
-  via the Identity Toolkit Admin config API (`signIn.anonymous.enabled = true`); two-phone
-  sharing still needs real-device verification (see Batch 32).
+  via the Identity Toolkit Admin config API (`signIn.anonymous.enabled = true`). Real
+  two-phone verification is still `MANUAL_DEVICE_VERIFICATION_PENDING`: create a virtual
+  book, share its one NAMU key, join on another phone, edit on both, and confirm the
+  start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 33C - Smooth virtual-book sync and key access
+
+**Implemented features**
+
+- On app start and on resume, NAMU now quietly syncs **every joined virtual book**, not
+  only the one currently open. Each book is opened in turn, pulled/pushed with the same
+  last-write-wins rules, and the originally open book is restored afterwards. A failure
+  in one book (for example, offline) never stops the others, and nothing blocks startup.
+  The UI refreshes only when records actually changed.
+- The book registry no longer changes the active book permanently during this sweep; the
+  active-pointer restore is in a `finally` block so a network error leaves the app on the
+  book the user had open.
+- **Copy NAMU key** is now available from every shared virtual-book row, even when another
+  book is open. The key is rebuilt from that book's Wallet ID (registry) and secret
+  (secure storage), so the user does not have to switch books first. If this phone has no
+  stored secret, the app explains that the owner must resend the key.
+- The shared-book engine documentation now describes virtual books and multi-book sync;
+  legacy Wallet ID + password sharing remains supported.
+
+**Tests executed**
+
+- `dart format`: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **183/183 passed**, including a new two-book test that verifies
+  quiet sync pulls a remote edit into a non-open virtual book, leaves an unrelated virtual
+  book untouched, restores the open book, and reconstructs keys for non-open books.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 33B - My books UI: personal vs virtual, create/join with one key
 
@@ -31,9 +66,9 @@
 - Creating a virtual book shows the generated key immediately in a dialog with copy/share
   actions; the share text explains that the key gives full manage access. Joining needs
   only that one pasted key — no separate password step.
-- Per-book menu offers **Copy NAMU key** for the active shared book, or **Copy Wallet ID**
-  for other shared books. Deleting a virtual book warns that other phones keep their
-  copies and the server copy must be deleted in Firestore.
+- Per-book menu offers **Copy NAMU key** for shared books, and deleting a virtual book
+  warns that other phones keep their copies and the server copy must be deleted in
+  Firestore. (33C extends the key action to non-open books.)
 - Busy operations show a blocking progress dialog so a flaky network cannot produce
   double submissions; Firebase setup guidance is kept for builds without config.
 

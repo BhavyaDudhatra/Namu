@@ -30,15 +30,19 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   DateTime? _pausedAt;
   StreamSubscription<String>? _shortcutSub;
 
-  /// Best-effort shared-book sync on start/resume. Refreshes the UI only
-  /// when something actually changed; failures stay silent (offline-first).
-  Future<void> _syncSharedBookQuietly() async {
+  /// Best-effort virtual-book sync on start/resume. Every joined book is
+  /// synced, not just the open one, then the open book is restored. Refreshes
+  /// the UI only when something actually changed; failures stay silent
+  /// (offline-first).
+  Future<void> _syncSharedBooksQuietly() async {
     try {
-      final result = await ref.read(sharedBookServiceProvider).trySyncQuietly();
-      if (result != null &&
-          (result.pulled > 0 || result.pushed > 0) &&
-          mounted) {
+      final results = await ref
+          .read(sharedBookServiceProvider)
+          .syncAllVirtualBooksQuietly();
+      final changed = results.values.any((r) => r.pulled > 0 || r.pushed > 0);
+      if (changed && mounted) {
         ref.read(dataRevisionProvider.notifier).bump();
+        await ref.read(appSettingsProvider.notifier).reload();
       }
     } catch (_) {
       // Never let sync break startup or resume.
@@ -73,7 +77,7 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
       }
     });
     unawaited(WidgetService.updateWidgetIfPossible());
-    unawaited(_syncSharedBookQuietly());
+    unawaited(_syncSharedBooksQuietly());
   }
 
   @override
@@ -131,7 +135,7 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final settings = ref.read(appSettingsProvider).value;
     if (state == AppLifecycleState.resumed) {
-      unawaited(_syncSharedBookQuietly());
+      unawaited(_syncSharedBooksQuietly());
       unawaited(WidgetService.updateWidgetIfPossible());
       _consumePendingRoute();
       if (settings?.pinEnabled == true && _pausedAt != null) {

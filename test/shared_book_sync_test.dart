@@ -376,4 +376,77 @@ void main() {
       15000,
     );
   });
+
+  test(
+    'quiet sync covers every virtual book and restores the open book',
+    () async {
+      final secretsA = <String, String>{};
+      final serviceA = makeService(secretsA, booksA);
+      final family = await serviceA.createVirtualBook(
+        name: 'Family ledger',
+        secret: 'family-strong-secret',
+      );
+      await entities.create(
+        LedgerEntity(
+          type: EntityType.person,
+          name: 'Ravi',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await serviceA.syncNow();
+
+      final defaultBook = await booksA.ensureDefaultBook();
+      await booksA.switchTo(defaultBook);
+      final club = await serviceA.createVirtualBook(
+        name: 'Club ledger',
+        secret: 'club-strong-secret',
+      );
+      await entities.create(
+        LedgerEntity(
+          type: EntityType.person,
+          name: 'Neha',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await serviceA.syncNow();
+
+      // Keys are available from any row, even while another book is open.
+      expect(await serviceA.keyForBook(family.book), family.key);
+      expect(await serviceA.keyForBook(club.book), club.key);
+
+      // A second phone changes only the Family book.
+      final serviceB = makeService(<String, String>{}, booksB);
+      await serviceB.joinVirtualBook(key: family.key);
+      final later = now.add(const Duration(minutes: 1));
+      await entities.create(
+        LedgerEntity(
+          type: EntityType.person,
+          name: 'Remote friend',
+          createdAt: later,
+          updatedAt: later,
+        ),
+      );
+      await serviceB.syncNow();
+
+      await booksA.switchTo(defaultBook);
+      final results = await serviceA.syncAllVirtualBooksQuietly();
+      expect(results.keys, containsAll(<int>[family.book.id, club.book.id]));
+      expect((await booksA.activeBook()).id, defaultBook.id);
+
+      await booksA.switchTo(family.book);
+      final familyNames = (await entities.rawEntities())
+          .map((row) => row['name'])
+          .toSet();
+      expect(familyNames, contains('Remote friend'));
+
+      await booksA.switchTo(club.book);
+      final clubNames = (await entities.rawEntities())
+          .map((row) => row['name'])
+          .toSet();
+      expect(clubNames, contains('Neha'));
+      expect(clubNames, isNot(contains('Remote friend')));
+    },
+  );
 }

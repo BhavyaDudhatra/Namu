@@ -19,15 +19,19 @@ import 'sync_crypto.dart';
 
 /// Live shared-book engine.
 ///
-/// One book — the currently open one — can be shared with a Wallet ID. The
-/// owner sets a book password; payloads are encrypted with it (see
-/// [SyncCrypto]), so entering a Wallet ID alone is not enough to read data.
+/// Virtual books are shared with a Wallet ID and a high-entropy secret. The
+/// payloads are encrypted with that secret (see [SyncCrypto]), so a Wallet ID
+/// alone is not enough to read data. [createVirtualBook] returns a single NAMU
+/// key containing both parts; [joinVirtualBook] accepts that one string. The
+/// older Wallet ID + password flow remains supported for existing books.
 ///
-/// [syncNow] is pull-then-push with per-record last-write-wins on
-/// `updated_at`: remote records newer than the local copy replace it, then
-/// local records newer than the remote copy are pushed. Trashed transactions
-/// sync as trash (restorable on the other phone); purged ones sync as
-/// tombstones. Attachment files stay on the device that received them.
+/// [syncNow] syncs the currently open book; [syncAllVirtualBooksQuietly] syncs
+/// every joined virtual book on this phone and restores the open one. Both use
+/// pull-then-push with per-record last-write-wins on `updated_at`: remote
+/// records newer than the local copy replace it, then local records newer
+/// than the remote copy are pushed. Trashed transactions sync as trash
+/// (restorable on the other phone); purged ones sync as tombstones. Attachment
+/// files stay on the device that received them.
 class SharedBookService {
   SharedBookService({
     required this._database,
@@ -203,14 +207,66 @@ class SharedBookService {
     );
   }
 
-  /// The one-string key for the currently open virtual book, reconstructed
-  /// from its Wallet ID and the secret kept in this phone's secure storage.
+  /// The one-string key for any virtual book known on this phone, even when
+  /// another book is open. The Wallet ID is in the registry and the secret is
+  /// in this phone's secure storage under that Wallet ID.
+  Future<String?> keyForBook(LedgerBook book) => _keyForWallet(book.walletId);
+
+  Future<String?> _keyForWallet(String? rawWallet) async {
+    final wallet = SyncIds.normalizeWalletId(rawWallet);
+    if (wallet == null) return null;
+    final secret = await _readSecret(_secretKey(wallet));
+    if (secret == null || secret.isEmpty) return null;
+    return BookKeyCodec.encode(walletId: wallet, secret: secret);
+  }
+
+  /// The one-string key for the currently open virtual book.
   Future<String?> currentBookKey() async {
     final current = await state();
     if (!current.enabled || current.walletId == null) return null;
-    final secret = await _readSecret(_secretKey(current.walletId!));
-    if (secret == null || secret.isEmpty) return null;
-    return BookKeyCodec.encode(walletId: current.walletId!, secret: secret);
+    return _keyForWallet(current.walletId);
+  }
+
+  /// Best-effort sync of every joined virtual book on this phone, including
+  /// books that are not currently open. The previously open book is restored
+  /// afterwards, so this is safe to call on app start/resume.
+  Future<Map<int, SyncResult>> syncAllVirtualBooksQuietly() async {
+    final books = _books;
+    if (books == null) return const {};
+    late final LedgerBook original;
+    try {
+      original = await books.activeBook();
+    } catch (_) {
+      return const {};
+    }
+    final results = <int, SyncResult>{};
+    try {
+      final candidates = (await books.all())
+          .where((b) => b.isVirtual && b.isShared)
+          .toList(growable: false);
+      for (final book in candidates) {
+        try {
+          if (book.id != (await books.activeBook()).id) {
+            await books.switchTo(book);
+          }
+          final result = await syncNow();
+          if (!result.alreadyRunning) results[book.id] = result;
+        } catch (_) {
+          // One offline/broken book must not stop the others.
+        }
+      }
+    } catch (_) {
+      // Offline or not configured: keep whatever succeeded so far.
+    } finally {
+      try {
+        if ((await books.activeBook()).id != original.id) {
+          await books.switchTo(original);
+        }
+      } catch (_) {
+        // Best effort only; the next book switch repairs the active pointer.
+      }
+    }
+    return results;
   }
 
   /// Joins a shared book by Wallet ID + password: creates a new local book
