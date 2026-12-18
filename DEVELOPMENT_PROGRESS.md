@@ -44,8 +44,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `4a3b0ca` (`feat: virtual book foundation with kinds and NAMU keys (33A)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 32 - Live sync moved to user-owned project `namu-2026`
 
