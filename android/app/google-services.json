@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "903564009640",
+    "project_id": "namu-ledger",
+    "storage_bucket": "namu-ledger.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:903564009640:android:5c790cc32924786dd5e29d",
+        "android_client_info": {
+          "package_name": "com.namuapp.namu"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBk-iMOmDWXEeL7Tfp1vJuPsWzi5srC-Jw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

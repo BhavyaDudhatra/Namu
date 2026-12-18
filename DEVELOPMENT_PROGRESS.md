@@ -8,8 +8,53 @@
 - Test suite: **176/176 passing**
 - App remains offline-first; live shared-book sync (Wallet ID + password via Firebase
   Firestore) is opt-in per book. All money is integer paise; dates are local calendar dates.
+- Firebase project **`namu-ledger`** is created and the Android app is wired for live sync;
+  one manual console toggle remains before sharing works end-to-end: enable
+  **Authentication → Sign-in method → Anonymous** (see Batch 31).
 
 ## Batches
+
+### Batch 31 - Firebase project `namu-ledger` wired for live shared-book sync
+
+**Infrastructure / configuration**
+
+- Created dedicated Firebase project `namu-ledger` (display name "NAMU") with the
+  already-authenticated Firebase CLI; no other project is touched.
+- Enabled the Cloud Firestore API and created the `(default)` Firestore database in
+  `asia-south1` (Mumbai), keeping data close to the app's INR user base.
+- Deployed `firestore.rules` successfully (compiled + released): anonymous signed-in users
+  may only read/write the `shared_books` documents they know the Wallet ID for, and payloads
+  stay password-encrypted by the app. `firebase.json` and `firestore.indexes.json` pin the
+  deploy config in the repo.
+- Installed FlutterFire CLI and ran `flutterfire configure` for Android package
+  `com.namuapp.namu`. Generated `lib/firebase_options.dart` and
+  `android/app/google-services.json`; Gradle plugin lines were added by the CLI to
+  `android/settings.gradle.kts` and `android/app/build.gradle.kts`.
+- Per explicit user decision, the generated config (which contains a public Firebase API
+  key) is committed to the repo so any clone can build live sync. It is not a credential
+  or secret — the book password never leaves the device/server payload encryption.
+- Firebase console action still required by a human (Identity Platform/Anonymous sign-in
+  cannot be enabled through the APIs available here): open
+  https://console.firebase.google.com/project/namu-ledger/authentication/signin/newproviders
+  → enable **Anonymous** → Save. Until then the app builds and runs offline; tapping
+  Share/Join shows a clear sign-in failure instead of silently doing nothing.
+- Real two-phone sync verification remains `MANUAL_DEVICE_VERIFICATION_PENDING`; no physical
+  Android device is available in this environment.
+
+**Tests executed**
+
+- `flutter analyze`: `No issues found!`
+- `flutter test`: `176/176 passed`
+- Fresh release split APKs rebuilt after config (`flutter build apk --release --split-per-abi`):
+  - `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` (27,989,673 bytes),
+    SHA-256 `3EEE5616B4A41106A8143A6BAFC5D90C2AA9D71E5AD0BAA15074E533DAA75350`
+  - `app-armeabi-v7a-release.apk` (26,228,229 bytes) and `app-x86_64-release.apk`
+    (29,612,201 bytes). APKs are gitignored; release signing still uses the debug key.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 29A - Sync identity foundation (Transaction IDs, Wallet IDs, schema v14)
 
