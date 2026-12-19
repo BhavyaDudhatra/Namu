@@ -33,10 +33,21 @@ class FirestoreSyncBackend implements SyncBackend {
   DocumentReference<Map<String, dynamic>> _metaDoc(String walletId) =>
       _books(_firestore).doc(walletId);
 
+  /// Firestore collection names are **plural** (`entities`, `transactions`)
+  /// and must match `firestore.rules` exactly — an unmatched subcollection is
+  /// denied by default, which silently breaks every real-device record
+  /// push/pull while metadata (join verification) still works. The sync
+  /// engine's record kinds stay singular (`entity`/`transaction`).
+  static String collectionNameForKind(String kind) => switch (kind) {
+    'entity' || 'entities' => 'entities',
+    'transaction' || 'transactions' => 'transactions',
+    _ => kind,
+  };
+
   CollectionReference<Map<String, dynamic>> _records(
     String walletId,
     String kind,
-  ) => _metaDoc(walletId).collection(kind);
+  ) => _metaDoc(walletId).collection(collectionNameForKind(kind));
 
   @override
   Future<bool> ensureReady() => FirebaseBootstrap.ensureSignedInAnonymously();

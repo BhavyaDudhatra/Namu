@@ -33,6 +33,10 @@ class DashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dashboard = ref.watch(dashboardProvider);
+    final rawBookName = ref.watch(activeBookProvider).value?.displayName;
+    final bookName = (rawBookName == null || rawBookName.trim().isEmpty)
+        ? AppConstants.appName
+        : rawBookName.trim();
 
     return Scaffold(
       appBar: AppBar(
@@ -57,27 +61,31 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  AppConstants.appName,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 2,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    bookName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 2,
+                    ),
                   ),
-                ),
-                Text(
-                  AppDate.displayDate(DateTime.now()),
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppColors.muted(context),
-                    fontSize: 10,
-                    letterSpacing: 0.3,
+                  Text(
+                    AppDate.displayDate(DateTime.now()),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: AppColors.muted(context),
+                      fontSize: 10,
+                      letterSpacing: 0.3,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

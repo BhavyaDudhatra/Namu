@@ -5,7 +5,7 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v15**
 - Analyzer: clean
-- Test suite: **191/191 passing**
+- Test suite: **192/192 passing**
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
@@ -24,6 +24,54 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 38 - Cross-device sync fix (Firestore collection names) + dashboard book name
+
+**Root cause found**
+
+- `firestore.rules` only allows the subcollections `entities` and
+  `transactions` under `shared_books/{walletId}`, but the app read/wrote the
+  singular collections `entity`/`transaction`. Unmatched subcollections are
+  denied by default, so on real devices every record push/pull failed with
+  permission-denied while the metadata document (join password check) still
+  worked — books joined and looked empty, and nothing ever reached the
+  server. The in-memory fake backend filters by each record's `kind` field
+  and never sees real Firestore paths, which is why all sync tests passed.
+
+**Implemented fixes**
+
+- `FirestoreSyncBackend` now maps record kinds to the plural Firestore
+  collection names the deployed rules allow (`entity` -> `entities`,
+  `transaction` -> `transactions`); engine kind strings are unchanged. No
+  rules redeploy is needed, and no data was ever written to the singular
+  collections (those writes were denied), so existing books simply start
+  syncing their full contents on the next sync.
+- Dashboard header now shows the currently open book's name (falling back to
+  the app name while loading) instead of the static app name, with ellipsis
+  for long names. Multiple virtual books remain supported — each book keeps
+  its own Wallet ID/secret and syncs independently; books that joined by key
+  share the same entities, transactions, categories, tags and groups, while
+  attachment files stay on the device they were added on (unchanged).
+
+**Tests executed**
+
+- `dart format` on all changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **192/192 passed** (adds a regression test locking the
+  Firestore collection names to the plural rule paths).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
+**Device retest note**
+
+- Install the new APK on every phone that shares a virtual book. On the
+  owner phone, open the book and tap Sync now once to upload everything;
+  on each other phone, open the same book and tap Sync now (no need to
+  re-join with the key) to pull the common book down. Real-device
+  verification remains `MANUAL_DEVICE_VERIFICATION_PENDING` until reported.
 
 ### Batch 37 - Rebuilt release APKs after Batch 36
 

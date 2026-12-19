@@ -8,6 +8,7 @@ import 'package:namu/features/activity/data/activity_log_repository.dart';
 import 'package:namu/features/books/data/books_repository.dart';
 import 'package:namu/features/entities/data/entity_repository.dart';
 import 'package:namu/features/settings/data/settings_repository.dart';
+import 'package:namu/features/sync/data/firestore_sync_backend.dart';
 import 'package:namu/features/sync/data/shared_book_service.dart';
 import 'package:namu/features/sync/data/sync_backend.dart';
 import 'package:namu/features/sync/data/sync_crypto.dart';
@@ -376,6 +377,23 @@ void main() {
     expect(
       (await transactions.query(const TransactionFilter())).single.amountPaise,
       15000,
+    );
+  });
+
+  test('Firestore collection names match the security rules (plural)', () {
+    // firestore.rules only allows shared_books/{id}/entities and
+    // /transactions. The sync engine kinds are singular, so the backend must
+    // translate — otherwise every real-device push/pull is denied while the
+    // in-memory fake (which never sees real paths) still passes.
+    expect(FirestoreSyncBackend.collectionNameForKind('entity'), 'entities');
+    expect(FirestoreSyncBackend.collectionNameForKind('entities'), 'entities');
+    expect(
+      FirestoreSyncBackend.collectionNameForKind('transaction'),
+      'transactions',
+    );
+    expect(
+      FirestoreSyncBackend.collectionNameForKind('transactions'),
+      'transactions',
     );
   });
 
