@@ -347,6 +347,8 @@ void main() {
     final serviceB = makeService(<String, String>{}, booksB);
     final joined = await serviceB.joinVirtualBook(key: created.key);
     expect(joined.isVirtual, isTrue);
+    // The returned book is the fresh registry row, Wallet ID included.
+    expect(joined.walletId, parsed.walletId);
     expect((await booksB.byId(joined.id))!.kind, BookKind.virtual);
 
     final bTxs = await transactions.query(const TransactionFilter());
@@ -375,6 +377,105 @@ void main() {
       (await transactions.query(const TransactionFilter())).single.amountPaise,
       15000,
     );
+  });
+
+  test('sync records survive map serialization round-trip', () {
+    final meta = RemoteBookMeta(
+      walletId: 'ABCDEFGHJKMN',
+      saltBase64: 'c2FsdA==',
+      verifier: const {'nonce': 'AA', 'mac': 'BB'},
+      displayName: 'Family',
+      createdAtMs: 1,
+      updatedAtMs: 2,
+    );
+    final metaBack = RemoteBookMeta.fromMap(meta.toMap());
+    expect(metaBack.walletId, meta.walletId);
+    expect(metaBack.saltBase64, meta.saltBase64);
+    expect(metaBack.verifier, meta.verifier);
+    expect(metaBack.displayName, 'Family');
+
+    const record = RemoteRecord(
+      syncId: '11111111-2222-4333-8444-555555555555',
+      kind: 'transaction',
+      updatedAtMs: 42,
+      enc: {'nonce': 'AA', 'mac': 'BB', 'cipher': 'CC'},
+    );
+    final back = RemoteRecord.fromMap(record.syncId, record.toMap());
+    expect(back.syncId, record.syncId);
+    expect(back.kind, record.kind);
+    expect(back.updatedAtMs, 42);
+    expect(back.deleted, isFalse);
+    expect(back.enc, record.enc);
+
+    final tombstone = RemoteRecord.fromMap(
+      'uuid2',
+      const RemoteRecord(
+        syncId: 'uuid2',
+        kind: 'entity',
+        updatedAtMs: 7,
+        deleted: true,
+      ).toMap(),
+    );
+    expect(tombstone.deleted, isTrue);
+    expect(tombstone.enc, isEmpty);
+  });
+
+  test('one undecodable record does not block the rest of the pull', () async {
+    final serviceA = makeService(<String, String>{}, booksA);
+    final created = await serviceA.createVirtualBook(
+      name: 'Family ledger',
+      secret: 'fixed-strong-secret',
+    );
+    final entityId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Ravi',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 12000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:15',
+      description: 'Good lunch',
+    );
+    final badTxId = await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 5000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '10:00',
+      description: 'Broken entry',
+    );
+    await serviceA.syncNow();
+
+    // Damage the server copy of one record, as a truncated upload would.
+    final aBad = (await transactions.getById(badTxId))!;
+    final badSyncId = aBad.syncId!;
+    final damaged = backend.store[badSyncId]!;
+    backend.store[badSyncId] = RemoteRecord(
+      syncId: damaged.syncId,
+      kind: damaged.kind,
+      updatedAtMs: damaged.updatedAtMs,
+      enc: const {'nonce': 'AA', 'mac': 'AA', 'cipher': 'AA'},
+    );
+
+    final serviceB = makeService(<String, String>{}, booksB);
+    // The join reports the damaged record, but the good entry still arrives
+    // instead of the whole book coming down empty.
+    await expectLater(
+      serviceB.joinVirtualBook(key: created.key),
+      throwsStateError,
+    );
+    final descriptions = (await transactions.query(const TransactionFilter()))
+        .map((t) => t.description ?? '');
+    expect(descriptions, contains('Good lunch'));
+    expect(descriptions, isNot(contains('Broken entry')));
   });
 
   test(

@@ -319,8 +319,16 @@ class SharedBookService {
     });
     await _writeSecret(_secretKey(wallet), password);
     await books.setWalletId(book.id, wallet);
-    await syncNow();
-    return book;
+    try {
+      await syncNow();
+    } catch (_) {
+      // One retry: a transient network/auth hiccup on the first pull must not
+      // leave a correctly joined book looking empty.
+      await syncNow();
+    }
+    // Return the registry row as it now stands (with Wallet ID + kind), not
+    // the stale object created before those were written.
+    return (await books.byId(book.id)) ?? book;
   }
 
   /// Unlinks the currently open book from live sharing on this phone. The
@@ -393,11 +401,46 @@ class SharedBookService {
         'transaction',
       );
       var pulled = 0;
+      var failures = 0;
+      Object? firstFailure;
+      // Apply record-by-record: one damaged or undecodable record must never
+      // abort the whole pull and hide every other entry in the book.
       for (final record in remoteEntities) {
-        if (await _applyEntityRecord(record, key)) pulled++;
+        try {
+          if (await _applyEntityRecord(record, key)) pulled++;
+        } catch (error) {
+          failures++;
+          firstFailure ??= error;
+        }
       }
+      final deferred = <RemoteRecord>[];
       for (final record in remoteTransactions) {
-        if (await _applyTransactionRecord(record, key)) pulled++;
+        try {
+          final outcome = await _applyTransactionRecord(record, key);
+          if (outcome.applied) {
+            pulled++;
+          } else if (outcome.deferred && !record.deleted) {
+            deferred.add(record);
+          }
+        } catch (error) {
+          failures++;
+          firstFailure ??= error;
+        }
+      }
+      // Transactions whose entity record was not applicable on the first
+      // pass get one more chance before being counted as failed.
+      for (final record in deferred) {
+        try {
+          final outcome = await _applyTransactionRecord(record, key);
+          if (outcome.applied) {
+            pulled++;
+          } else {
+            failures++;
+          }
+        } catch (error) {
+          failures++;
+          firstFailure ??= error;
+        }
       }
 
       await _ensureSyncIds('entities');
@@ -453,6 +496,12 @@ class SharedBookService {
       }
 
       await _backend.upsertRecords(wallet, toPush);
+      if (failures > 0) {
+        throw StateError(
+          '$failures shared record(s) could not be applied on this phone '
+          '($firstFailure). Everything else synced; tap Sync now to retry.',
+        );
+      }
       await _settings.set(
         AppConstants.settingSyncLastSyncedAt,
         DateTime.now().toUtc().toIso8601String(),
@@ -577,13 +626,18 @@ class SharedBookService {
     return true;
   }
 
-  Future<bool> _applyTransactionRecord(
+  /// `applied`: the record now matches the remote copy on this phone.
+  /// `deferred`: it could not be applied yet because its entity record is
+  /// not here — distinct from a plain skip when the local copy is newer.
+  Future<({bool applied, bool deferred})> _applyTransactionRecord(
     RemoteRecord record,
     List<int> key,
   ) async {
     final db = await _database.database;
     final local = await _localRowMs(db, 'transactions', record.syncId);
-    if (!remoteWins(record.updatedAtMs, local)) return false;
+    if (!remoteWins(record.updatedAtMs, local)) {
+      return (applied: false, deferred: false);
+    }
 
     if (record.deleted) {
       await db.transaction((txn) async {
@@ -601,12 +655,14 @@ class SharedBookService {
           whereArgs: [(rows.first['id'] as num).toInt()],
         );
       });
-      return true;
+      return (applied: true, deferred: false);
     }
 
     final payload = SyncCrypto.decryptJson(key, record.enc);
     final entitySyncId = payload['entitySyncId'] as String?;
-    if (entitySyncId == null || entitySyncId.isEmpty) return false;
+    if (entitySyncId == null || entitySyncId.isEmpty) {
+      return (applied: false, deferred: true);
+    }
     final entityRows = await db.query(
       'entities',
       columns: ['id'],
@@ -615,8 +671,9 @@ class SharedBookService {
       limit: 1,
     );
     if (entityRows.isEmpty) {
-      // The entity record has not arrived (yet); next sync will apply it.
-      return false;
+      // The entity record has not arrived (yet); the caller retries once,
+      // and the next sync will apply it if it still has not.
+      return (applied: false, deferred: true);
     }
     final entityId = (entityRows.first['id'] as num).toInt();
 
@@ -677,7 +734,7 @@ class SharedBookService {
       await OrganizationRepository.replaceTags(txn, localId, tagIds);
       await SettlementRepository.reconcile(txn, localId);
     });
-    return true;
+    return (applied: true, deferred: false);
   }
 
   // ------------------------------------------------------------------ push

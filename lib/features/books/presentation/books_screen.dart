@@ -469,6 +469,23 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
     }
   }
 
+  /// Re-reads the book registry and the active book after a join/create,
+  /// waiting until the lists actually hold the new values. Joining switches
+  /// the live database to the new book, so every cached provider must be
+  /// refreshed here — otherwise the book only shows up after an app restart.
+  Future<void> _refreshBookLists() async {
+    ref.invalidate(booksProvider);
+    ref.invalidate(activeBookProvider);
+    ref.read(dataRevisionProvider.notifier).bump();
+    try {
+      await ref.read(booksProvider.future);
+      await ref.read(activeBookProvider.future);
+    } catch (_) {
+      // The lists surface their own errors; never mask the join result.
+    }
+    await ref.read(appSettingsProvider.notifier).reload();
+  }
+
   Future<void> _joinVirtual() async {
     final key = await showAppTextFieldDialog(
       context: context,
@@ -483,15 +500,31 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
         ref.read(sharedBookServiceProvider).joinVirtualBook(key: key),
         message: 'Joining virtual book…',
       );
-      if (book == null || !mounted) return;
-      ref.invalidate(booksProvider);
-      ref.invalidate(activeBookProvider);
-      ref.read(dataRevisionProvider.notifier).bump();
-      await ref.read(appSettingsProvider.notifier).reload();
+      if (book == null) return;
+      // Stay on My books so the joined book is visible right away in the
+      // Virtual books list and as the active book above.
+      await _refreshBookLists();
       if (!mounted) return;
-      showAppSnackBar(context, 'Joined "${book.displayName}".');
-      Navigator.of(context).pop();
+      var received = 0;
+      try {
+        received = await ref.read(transactionRepositoryProvider).count();
+      } catch (_) {
+        // The count is decorative; the join itself already succeeded.
+      }
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        received > 0
+            ? 'Joined "${book.displayName}" — '
+                  '$received transaction(s) received.'
+            : 'Joined "${book.displayName}".',
+      );
+      await _refresh();
     } catch (error) {
+      // Joining creates and activates the book before the first sync runs,
+      // so even a sync failure must refresh the lists immediately.
+      await _refreshBookLists();
+      if (!mounted) return;
       _handleError(error);
     }
   }
@@ -503,7 +536,7 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
         message: 'Syncing…',
       );
       if (result == null) return;
-      if (result.pulled > 0 && mounted) {
+      if ((result.pulled > 0 || result.pushed > 0) && mounted) {
         ref.read(dataRevisionProvider.notifier).bump();
       }
       await _refresh();

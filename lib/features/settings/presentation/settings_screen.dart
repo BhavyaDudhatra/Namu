@@ -1,17 +1,10 @@
-import 'dart:io';
-import 'dart:typed_data';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/attachment_service.dart';
-import '../../../core/services/backup_service.dart';
 import '../../../core/services/excel_export_service.dart';
-import '../../../core/services/encrypted_backup_service.dart';
-import '../../../core/services/excel_import_service.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/security_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -122,10 +115,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 _DataCard(
                   settings: settings,
                   busy: _busy,
-                  onCreateEncryptedBackup: _createEncryptedBackup,
-                  onRestoreEncrypted: _restoreEncryptedBackup,
                   onExportExcel: _exportExcel,
-                  onImportExcel: _importExcel,
                   onAutoBackupChanged: (value) => ref
                       .read(appSettingsProvider.notifier)
                       .setAutoLocalBackupEnabled(value),
@@ -175,267 +165,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<String?> _promptPassword({required bool confirm}) async {
-    final password = TextEditingController();
-    final confirmation = TextEditingController();
-    final result = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.lock_outline_rounded),
-        title: Text(confirm ? 'Set backup password' : 'Enter backup password'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: password,
-              autofocus: true,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Password'),
-            ),
-            if (confirm) ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: confirmation,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Confirm password',
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'At least 8 characters. There is no recovery if you lose it.',
-                style: Theme.of(dialogContext).textTheme.bodySmall
-                    ?.copyWith(color: AppColors.muted(dialogContext)),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = password.text;
-              if (value.length < 8) {
-                showAppSnackBar(
-                  dialogContext,
-                  'Use at least 8 characters.',
-                  error: true,
-                );
-                return;
-              }
-              if (confirm && value != confirmation.text) {
-                showAppSnackBar(
-                  dialogContext,
-                  'Passwords do not match.',
-                  error: true,
-                );
-                return;
-              }
-              Navigator.pop(dialogContext, value);
-            },
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
-    );
-    password.dispose();
-    confirmation.dispose();
-    return result;
-  }
-
-  Future<void> _createEncryptedBackup() async {
-    final password = await _promptPassword(confirm: true);
-    if (password == null || !mounted) return;
-    await _run('Encrypting backup…', () async {
-      final service = EncryptedBackupService(
-        BackupService(ref.read(appDatabaseProvider)),
+  Future<void> _exportExcel() async {
+    await _run('Preparing Excel workbook…', () async {
+      final ledgers = await ref.read(allEntityLedgersProvider.future);
+      final transactions = await ref
+          .read(transactionRepositoryProvider)
+          .query(const TransactionFilter());
+      if (!mounted) return;
+      final bytes = ExcelExportService.buildCompleteWorkbook(
+        transactions: transactions,
+        ledgers: ledgers,
       );
-      final bytes = await service.createEncryptedBackupBytes(password);
-      await ref.read(appSettingsProvider.notifier).markBackupCompleted();
+      if (bytes.isEmpty) {
+        throw StateError('The Excel workbook came out empty.');
+      }
       if (!mounted) return;
       await showExportOptions(
         context,
         bytes: bytes,
-        fileName:
-            'NAMU_encrypted_${_fileStamp(DateTime.now())}'
-            '.${AppConstants.backupExtension}',
-        mimeType: 'application/zip',
-        title: 'Save encrypted backup',
+        fileName: ExcelExportService.completeFileName(),
+        mimeType:
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        title: 'Export complete Excel workbook',
         subtitle:
-            'Password-protected. You will need this password to restore it.',
-      );
-    });
-  }
-
-  Future<void> _restoreEncryptedBackup() async {
-    final file = await _pickFile(
-      title: 'Select encrypted NAMU backup',
-      extensions: const ['zip', 'namu'],
-    );
-    if (file == null) return;
-    final password = await _promptPassword(confirm: false);
-    if (password == null || !mounted) return;
-    await _run('Decrypting and validating backup…', () async {
-      final bytes = await _readFile(file);
-      final service = EncryptedBackupService(
-        BackupService(ref.read(appDatabaseProvider)),
-      );
-      final result = await service.restoreEncryptedBytes(bytes, password);
-      ref.read(dataRevisionProvider.notifier).bump();
-      final settings = ref.read(appSettingsProvider).value;
-      await ref.read(appSettingsProvider.notifier).reload();
-      await ref
-          .read(reminderRepositoryProvider)
-          .rescheduleAllPending(
-            notificationTime:
-                ref.read(appSettingsProvider).value?.reminderTime ??
-                settings?.reminderTime ??
-                AppConstants.defaultReminderTime,
-          );
-      if (!mounted) return;
-      await _showRestoreResult(result);
-    });
-  }
-
-  Future<void> _showRestoreResult(RestoreResult result) async {
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.check_circle_outline_rounded),
-        title: const Text('Restore complete'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _BackupCount(label: 'Entities', value: '${result.entities}'),
-            _BackupCount(
-              label: 'Transactions',
-              value: '${result.transactions}',
-            ),
-            _BackupCount(label: 'Attachments', value: '${result.attachments}'),
-            _BackupCount(label: 'Reminders', value: '${result.reminders}'),
-            _BackupCount(label: 'Templates', value: '${result.templates}'),
-            _BackupCount(label: 'Quick spends', value: '${result.quickSpends}'),
-            _BackupCount(
-              label: 'Payable repayments',
-              value: '${result.payableAllocations}',
-            ),
-            if (result.preRestoreBackupPath != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Your previous data was saved at:\n'
-                '${result.preRestoreBackupPath}',
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: AppColors.muted(context)),
-              ),
-            ],
-            const SizedBox(height: 8),
-            Text(
-              'Your PIN remains unchanged because it lives in secure '
-              'storage, not in the backup.',
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: AppColors.muted(context), height: 1.4),
-            ),
-          ],
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _exportExcel() async {
-    final ledgers = await ref.read(allEntityLedgersProvider.future);
-    final transactions = await ref
-        .read(transactionRepositoryProvider)
-        .query(const TransactionFilter());
-    if (!mounted) return;
-    final bytes = ExcelExportService.buildCompleteWorkbook(
-      transactions: transactions,
-      ledgers: ledgers,
-    );
-    await showExportOptions(
-      context,
-      bytes: bytes,
-      fileName: ExcelExportService.completeFileName(),
-      mimeType:
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      title: 'Export complete Excel workbook',
-      subtitle:
-          'All Transactions, People Ledger, Business Ledger, Outstanding '
-          'Balances and Financial Summary.',
-    );
-  }
-
-  Future<void> _importExcel() async {
-    final file = await _pickFile(
-      title: 'Select NAMU Excel workbook',
-      extensions: const ['xlsx', 'xls'],
-    );
-    if (file == null) return;
-    await _run('Importing workbook…', () async {
-      final bytes = await _readFile(file);
-      final service = ExcelImportService(
-        ref.read(entityRepositoryProvider),
-        ref.read(transactionRepositoryProvider),
-        ref.read(organizationRepositoryProvider),
-        ref.read(paymentModeRepositoryProvider),
-      );
-      final result = await service.import(bytes);
-      ref.read(dataRevisionProvider.notifier).bump();
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          icon: Icon(
-            result.failed == 0
-                ? Icons.check_circle_outline_rounded
-                : Icons.info_outline_rounded,
-          ),
-          title: const Text('Import finished'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(result.summary),
-              if (result.messages.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                SizedBox(
-                  height: 140,
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final message in result.messages.take(20))
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(
-                              '· $message',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: AppColors.muted(context)),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Done'),
-            ),
-          ],
-        ),
+            'All Transactions, People Ledger, Business Ledger, Outstanding '
+            'Balances and Financial Summary.',
       );
     });
   }
@@ -474,42 +228,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (!mounted) return;
       showAppSnackBar(context, 'All ledger data has been cleared.');
     });
-  }
-
-  Future<PlatformFile?> _pickFile({
-    required String title,
-    required List<String> extensions,
-  }) async {
-    try {
-      return await FilePicker.pickFile(
-        dialogTitle: title,
-        type: FileType.custom,
-        allowedExtensions: extensions,
-      );
-    } catch (error) {
-      if (mounted) {
-        showAppSnackBar(
-          context,
-          'Could not open the file picker: $error',
-          error: true,
-        );
-      }
-      return null;
-    }
-  }
-
-  Future<Uint8List> _readFile(PlatformFile file) async {
-    final path = file.path;
-    if (path == null) {
-      throw const FormatException('The selected file could not be read.');
-    }
-    return File(path).readAsBytes();
-  }
-
-  static String _fileStamp(DateTime value) {
-    String two(int number) => number.toString().padLeft(2, '0');
-    return '${value.year}${two(value.month)}${two(value.day)}_'
-        '${two(value.hour)}${two(value.minute)}';
   }
 }
 
@@ -1059,20 +777,14 @@ class _DataCard extends StatelessWidget {
   const _DataCard({
     required this.settings,
     required this.busy,
-    required this.onCreateEncryptedBackup,
-    required this.onRestoreEncrypted,
     required this.onExportExcel,
-    required this.onImportExcel,
     required this.onAutoBackupChanged,
     required this.onClearData,
   });
 
   final AppSettings settings;
   final bool busy;
-  final Future<void> Function() onCreateEncryptedBackup;
-  final Future<void> Function() onRestoreEncrypted;
   final Future<void> Function() onExportExcel;
-  final Future<void> Function() onImportExcel;
   final ValueChanged<bool> onAutoBackupChanged;
   final Future<void> Function() onClearData;
 
@@ -1095,28 +807,6 @@ class _DataCard extends StatelessWidget {
           Divider(height: 1, color: AppColors.lineColor(context)),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.lock_outline_rounded),
-            title: const Text('Create encrypted backup'),
-            subtitle: const Text(
-              'Password-protected copy — keep the password safe',
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            enabled: !busy,
-            onTap: busy ? null : onCreateEncryptedBackup,
-          ),
-          Divider(height: 1, color: AppColors.lineColor(context)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.lock_open_rounded),
-            title: const Text('Restore encrypted backup'),
-            subtitle: const Text('Enter the backup password to restore'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            enabled: !busy,
-            onTap: busy ? null : onRestoreEncrypted,
-          ),
-          Divider(height: 1, color: AppColors.lineColor(context)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.grid_on_rounded),
             title: const Text('Export complete Excel workbook'),
             subtitle: const Text(
@@ -1125,16 +815,6 @@ class _DataCard extends StatelessWidget {
             trailing: const Icon(Icons.chevron_right_rounded),
             enabled: !busy,
             onTap: busy ? null : onExportExcel,
-          ),
-          Divider(height: 1, color: AppColors.lineColor(context)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.upload_file_rounded),
-            title: const Text('Import transactions from Excel'),
-            subtitle: const Text('Safe to repeat — duplicates are skipped'),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            enabled: !busy,
-            onTap: busy ? null : onImportExcel,
           ),
           Divider(height: 1, color: AppColors.lineColor(context)),
           ListTile(
@@ -1232,36 +912,6 @@ class _AboutCard extends StatelessWidget {
             'Currency: INR (₹). Dates: DD-MM-YYYY.',
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: AppColors.muted(context), height: 1.5),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BackupCount extends StatelessWidget {
-  const _BackupCount({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: AppColors.muted(context)),
-            ),
-          ),
-          Text(
-            value,
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(fontWeight: FontWeight.w700),
           ),
         ],
       ),
