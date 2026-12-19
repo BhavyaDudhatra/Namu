@@ -37,8 +37,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `b97c298b8ac0c06e8d0d0e0623bd5b7c5dae2eb5` (`feat: set member name from virtual-book card (42)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 41 - Rebuilt release APKs after Batch 40
 
