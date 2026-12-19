@@ -50,6 +50,11 @@
   Settings, Excel export) remains `MANUAL_DEVICE_VERIFICATION_PENDING` until
   reported from a physical phone. No real-device verification is claimed here.
 
+**Commit / push**
+
+- Commit: `88c126dd603eaa2ff261678e0765bcf0af3d037c` (`docs: record rebuilt release APKs (37)`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
 ### Batch 36 - Virtual-book join visibility/pull fixes; Settings data section reduced to Excel export only
 
 **Diagnosis (from device retest)**
