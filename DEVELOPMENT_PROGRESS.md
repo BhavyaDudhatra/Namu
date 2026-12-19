@@ -48,6 +48,11 @@
   a private keystore before publication.
 - Device retest remains `MANUAL_DEVICE_VERIFICATION_PENDING` until reported.
 
+**Commit / push**
+
+- Commit: `c6fde7493f66849d5c2bec1fd9cd61f584dc0903` (`docs: record rebuilt release APKs (45)`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
 ### Batch 44 - Create/join more virtual books from any state; entity creator names
 
 **Implemented features**
