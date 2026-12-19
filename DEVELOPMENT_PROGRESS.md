@@ -49,6 +49,11 @@
 - Device retest (member-name prompts, creator display, cross-device sync)
   remains `MANUAL_DEVICE_VERIFICATION_PENDING` until reported.
 
+**Commit / push**
+
+- Commit: `3b5c09a56c5e1c1b7fd22e47ff33a93274fb0ba3` (`docs: record rebuilt release APKs (41)`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
 ### Batch 40 - Member username for virtual books, shown as transaction creator
 
 **Implemented features**
