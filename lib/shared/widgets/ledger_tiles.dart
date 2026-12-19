@@ -209,6 +209,24 @@ class EntityTile extends StatelessWidget {
                           fontSize: 11,
                         ),
                       ),
+                      if (entity.hasCreator) ...[
+                        Text(
+                          ' · ',
+                          style: TextStyle(color: AppColors.muted(context)),
+                        ),
+                        Flexible(
+                          child: Text(
+                            'by ${entity.createdBy!.trim()}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: AppColors.muted(context),
+                                  fontSize: 11,
+                                ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ],

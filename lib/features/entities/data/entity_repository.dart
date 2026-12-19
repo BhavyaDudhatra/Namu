@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/utils/sync_ids.dart';
 import '../../../shared/models/enums.dart';
@@ -23,9 +24,28 @@ class EntityRepository {
     final db = await _database.database;
     // Every entity gets a stable sync ID at birth so shared books can match
     // it on other devices regardless of local autoincrement values.
-    final withSyncId = (entity.syncId == null || entity.syncId!.trim().isEmpty)
+    var prepared = (entity.syncId == null || entity.syncId!.trim().isEmpty)
         ? entity.copyWith(syncId: SyncIds.newSyncId())
         : entity;
+    // In a virtual book, stamp the local member's name as the creator (same
+    // per-book setting transactions use). Personal books have no such
+    // setting, so created_by stays null there.
+    if (!prepared.hasCreator) {
+      final memberRows = await db.query(
+        'settings',
+        columns: ['setting_value'],
+        where: 'setting_key = ?',
+        whereArgs: [AppConstants.settingVirtualMemberName],
+        limit: 1,
+      );
+      final memberName = memberRows.isEmpty
+          ? null
+          : (memberRows.first['setting_value'] as String?)?.trim();
+      if (memberName != null && memberName.isNotEmpty) {
+        prepared = prepared.copyWith(createdBy: memberName);
+      }
+    }
+    final withSyncId = prepared;
     final createdId = await db.transaction<int>((txn) async {
       final id = await txn.insert('entities', withSyncId.toMap());
       await _replacePhones(txn, id, withSyncId.allPhones);
@@ -65,6 +85,20 @@ class EntityRepository {
         values['sync_id'] = (stored != null && stored.isNotEmpty)
             ? stored
             : SyncIds.newSyncId();
+      }
+      // Likewise never lose or re-attribute the original creator on edit:
+      // keep the stored value when the incoming entity does not carry one.
+      if (values['created_by'] == null) {
+        final existing = await txn.query(
+          'entities',
+          columns: ['created_by'],
+          where: 'id = ?',
+          whereArgs: [id],
+          limit: 1,
+        );
+        values['created_by'] = existing.isEmpty
+            ? null
+            : existing.first['created_by'];
       }
       await txn.update('entities', values, where: 'id = ?', whereArgs: [id]);
       await _replacePhones(txn, id, entity.allPhones);

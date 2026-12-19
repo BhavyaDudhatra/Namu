@@ -158,12 +158,20 @@ void main() {
     );
     expect(marker.single['setting_value'], 'kept');
     expect((await repository.all()).length, quickSpendPresets.length);
-    expect(AppConstants.databaseVersion, 16);
+    expect(AppConstants.databaseVersion, 17);
     final columns = await upgraded.rawQuery('PRAGMA table_info(transactions)');
     expect(
       columns.map((c) => c['name']),
       contains('created_by'),
       reason: 'v15 -> v16 adds the transaction creator column additively',
+    );
+    final entityColumns = await upgraded.rawQuery(
+      'PRAGMA table_info(entities)',
+    );
+    expect(
+      entityColumns.map((c) => c['name']),
+      contains('created_by'),
+      reason: 'v16 -> v17 adds the entity creator column additively',
     );
   });
 }

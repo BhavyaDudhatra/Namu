@@ -17,6 +17,7 @@ class LedgerEntity {
     this.openingBalanceType = OpeningBalanceType.none,
     this.creditLimitPaise,
     this.syncId,
+    this.createdBy,
     this.groupId,
     this.groupName,
     this.phones = const [],
@@ -44,6 +45,13 @@ class LedgerEntity {
   /// Stable cross-device identity for shared-book sync (null until assigned
   /// by the repository on create, or backfilled by the v14 migration).
   final String? syncId;
+
+  /// Display name of the virtual-book member who added this entity on their
+  /// phone. Null in personal books and for older rows. Synced with the
+  /// entity so every phone sharing the book sees who added it.
+  final String? createdBy;
+
+  bool get hasCreator => createdBy?.trim().isNotEmpty == true;
 
   /// Optional group (Family, Friends, Customers, Suppliers, or custom).
   final int? groupId;
@@ -89,6 +97,7 @@ class LedgerEntity {
     OpeningBalanceType? openingBalanceType,
     int? creditLimitPaise,
     String? syncId,
+    String? createdBy,
     int? groupId,
     String? groupName,
     List<String>? phones,
@@ -115,6 +124,7 @@ class LedgerEntity {
           ? null
           : (creditLimitPaise ?? this.creditLimitPaise),
       syncId: syncId ?? this.syncId,
+      createdBy: createdBy ?? this.createdBy,
       groupId: groupId ?? this.groupId,
       groupName: groupName ?? this.groupName,
       phones: phones ?? this.phones,
@@ -137,6 +147,7 @@ class LedgerEntity {
       'opening_balance_type': openingBalanceType.name,
       'credit_limit_paise': creditLimitPaise,
       'sync_id': syncId,
+      'created_by': _emptyToNull(createdBy),
       'group_id': groupId,
       'is_archived': isArchived ? 1 : 0,
       'created_at': createdAt.toUtc().toIso8601String(),
@@ -161,6 +172,9 @@ class LedgerEntity {
           : storedLimit,
       syncId: (map['sync_id'] as String?)?.trim().isNotEmpty == true
           ? (map['sync_id'] as String).trim()
+          : null,
+      createdBy: (map['created_by'] as String?)?.trim().isNotEmpty == true
+          ? (map['created_by'] as String).trim()
           : null,
       groupId: (map['group_id'] as num?)?.toInt(),
       groupName: (map['group_name'] as String?)?.trim().isNotEmpty == true

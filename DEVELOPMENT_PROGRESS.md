@@ -3,9 +3,9 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v16**
+- Database schema: **v17**
 - Analyzer: clean
-- Test suite: **193/193 passing**
+- Test suite: **194/194 passing**
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
@@ -24,6 +24,41 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 44 - Create/join more virtual books from any state; entity creator names
+
+**Implemented features**
+
+- The virtual-book card now offers **Create virtual book** and **Join with
+  key** in every state (personal book, not-connected virtual book, and as
+  extra buttons next to Sync/Show key in a connected virtual book), so one
+  phone can hold and switch between several virtual books without first
+  opening a personal book. Each book keeps its own key, member name and data.
+- Entities now carry their creator too: `entities.created_by` (schema v17,
+  additive and guarded) is stamped in `EntityRepository.create` from the same
+  per-book member-name setting as transactions, preserved across edits, and
+  synced in the encrypted entity payload.
+- Display: entity tiles show `by <name>` and the entity detail screen shows
+  an "Added by" row, next to the transaction creator from Batch 40. Older
+  entities keep a null creator and show no author.
+
+**Database migrations**
+
+- v16 -> v17 is additive: nullable `entities.created_by` only. Backups carry
+  it automatically; older backups restore with a null creator.
+
+**Tests executed**
+
+- `dart format` on all changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **194/194 passed** (adds a two-phone test with two virtual
+  books on the same devices asserting per-book data isolation, entity
+  creator stamping/sync, and transactional creator regression coverage).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 43 - Rebuilt release APKs after Batch 42
 

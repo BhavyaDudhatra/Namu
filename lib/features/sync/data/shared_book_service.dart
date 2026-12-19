@@ -598,6 +598,7 @@ class SharedBookService {
       'group_id': groupId,
       'is_archived': payload['isArchived'] == true ? 1 : 0,
       'sync_id': record.syncId,
+      'created_by': payload['createdBy'],
       'created_at': payload['createdAt'],
       'updated_at': payload['updatedAt'],
     };
@@ -795,6 +796,7 @@ class SharedBookService {
             .map((r) => r['phone'] as String? ?? '')
             .where((p) => p.isNotEmpty)
             .toList(),
+        'createdBy': row['created_by'],
         'isArchived': ((row['is_archived'] as num?)?.toInt() ?? 0) == 1,
         'createdAt': row['created_at'],
         'updatedAt': row['updated_at'],

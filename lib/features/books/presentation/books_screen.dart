@@ -810,10 +810,21 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: _busy ? null : _joinVirtual,
-                  icon: const Icon(Icons.key_outlined),
-                  label: const Text('Join with key'),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _createVirtual,
+                      icon: const Icon(Icons.cloud_outlined),
+                      label: const Text('Create virtual book'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _joinVirtual,
+                      icon: const Icon(Icons.key_outlined),
+                      label: const Text('Join with key'),
+                    ),
+                  ],
                 ),
               ],
             )
@@ -889,6 +900,18 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
                           : () => _showKeyDialog(key, created: false),
                       icon: const Icon(Icons.key_outlined),
                       label: const Text('Show key'),
+                    ),
+                    // More than one virtual book per phone: creating/joining
+                    // another never replaces the books already listed below.
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _createVirtual,
+                      icon: const Icon(Icons.cloud_outlined),
+                      label: const Text('Create virtual book'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : _joinVirtual,
+                      icon: const Icon(Icons.key_outlined),
+                      label: const Text('Join with key'),
                     ),
                     TextButton(
                       onPressed: _busy ? null : _stopSharing,

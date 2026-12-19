@@ -380,6 +380,119 @@ void main() {
     );
   });
 
+  test(
+    'entity creators sync and multiple virtual books stay separate',
+    () async {
+      final serviceA = makeService(<String, String>{}, booksA);
+      final family = await serviceA.createVirtualBook(
+        name: 'Family ledger',
+        secret: 'family-strong-secret',
+        memberName: 'Asha',
+      );
+      final raviId = await entities.create(
+        LedgerEntity(
+          type: EntityType.person,
+          name: 'Ravi',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      expect(
+        (await entities.rawEntities()).firstWhere(
+          (e) => e['name'] == 'Ravi',
+        )['created_by'],
+        'Asha',
+      );
+      await transactions.create(
+        entityId: raviId,
+        type: TransactionType.send,
+        amountPaise: 12000,
+        paymentMode: PaymentMode.cash,
+        date: now,
+        time: '09:15',
+        description: 'Family lunch',
+      );
+      await serviceA.syncNow();
+
+      // A second virtual book on the same phone, with its own key/data.
+      final club = await serviceA.createVirtualBook(
+        name: 'Club ledger',
+        secret: 'club-strong-secret',
+        memberName: 'Asha',
+      );
+      final nehaId = await entities.create(
+        LedgerEntity(
+          type: EntityType.person,
+          name: 'Neha',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await transactions.create(
+        entityId: nehaId,
+        type: TransactionType.send,
+        amountPaise: 5000,
+        paymentMode: PaymentMode.cash,
+        date: now,
+        time: '10:00',
+        description: 'Club fees',
+      );
+      await serviceA.syncNow();
+
+      // Phone B joins both books; each shows only its own data and creators.
+      final serviceB = makeService(<String, String>{}, booksB);
+      await serviceB.joinVirtualBook(key: family.key, memberName: 'Ravi');
+      var names = (await entities.rawEntities()).map((e) => e['name']).toList();
+      expect(names, contains('Ravi'));
+      expect(names, isNot(contains('Neha')));
+      expect(
+        (await entities.rawEntities()).firstWhere(
+          (e) => e['name'] == 'Ravi',
+        )['created_by'],
+        'Asha',
+      );
+      var descriptions = (await transactions.query(const TransactionFilter()))
+          .map((t) => t.description)
+          .toList();
+      expect(descriptions, hasLength(1));
+      expect(descriptions.single, 'Family lunch');
+
+      await serviceB.joinVirtualBook(key: club.key, memberName: 'Ravi');
+      names = (await entities.rawEntities()).map((e) => e['name']).toList();
+      expect(names, contains('Neha'));
+      expect(names, isNot(contains('Ravi')));
+      descriptions = (await transactions.query(const TransactionFilter()))
+          .map((t) => t.description)
+          .toList();
+      expect(descriptions, hasLength(1));
+      expect(descriptions.single, 'Club fees');
+      expect(
+        (await booksB.all()).where((b) => b.isVirtual),
+        hasLength(2),
+        reason: 'one phone can hold several virtual books at once',
+      );
+
+      // Ravi adds an entity in Club; it syncs back to Asha with his name.
+      await entities.create(
+        LedgerEntity(
+          type: EntityType.person,
+          name: 'Mira',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await serviceB.syncNow();
+      await booksA.switchTo(club.book);
+      await serviceA.syncNow();
+      expect(
+        (await entities.rawEntities()).firstWhere(
+          (e) => e['name'] == 'Mira',
+        )['created_by'],
+        'Ravi',
+      );
+    },
+  );
+
   test('member names travel with transactions between phones', () async {
     final serviceA = makeService(<String, String>{}, booksA);
     final created = await serviceA.createVirtualBook(

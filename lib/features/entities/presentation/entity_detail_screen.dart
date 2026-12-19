@@ -230,6 +230,12 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
                       icon: Icons.event_outlined,
                       value: entity.createdDateLabel,
                     ),
+                    if (entity.hasCreator)
+                      DetailRow(
+                        label: 'Added by',
+                        icon: Icons.person_outline_rounded,
+                        value: entity.createdBy!.trim(),
+                      ),
                   ],
                 ),
               ),

@@ -106,6 +106,9 @@ class AppDatabase {
         -- Stable cross-device identity for shared-book sync (NULL on very
         -- old rows until the v14 backfill assigns one).
         sync_id TEXT,
+        -- Virtual-book member who added this person/business (NULL in
+        -- personal books and on older rows).
+        created_by TEXT,
         group_id INTEGER REFERENCES entity_groups (id)
           ON UPDATE CASCADE ON DELETE SET NULL,
         created_at TEXT NOT NULL,
@@ -973,6 +976,17 @@ class AppDatabase {
             await db.execute(
               'ALTER TABLE transactions ADD COLUMN created_by TEXT',
             );
+          }
+          break;
+        case 16:
+          // Additive, same idea for entities: who added this person/business
+          // in a virtual book. Guarded like v15->v16 above.
+          final entityColumns = await db.rawQuery(
+            'PRAGMA table_info(entities)',
+          );
+          if (entityColumns.isNotEmpty &&
+              !entityColumns.any((column) => column['name'] == 'created_by')) {
+            await db.execute('ALTER TABLE entities ADD COLUMN created_by TEXT');
           }
           break;
         default:
