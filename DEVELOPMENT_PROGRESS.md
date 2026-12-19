@@ -73,8 +73,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `5818c219c3304d815d1476693f86d3e74629a7b6` (`fix: virtual-book join visibility/pull and Excel-only export (36)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 **Device retest note**
 
