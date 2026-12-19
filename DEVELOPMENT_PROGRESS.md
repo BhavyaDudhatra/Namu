@@ -74,8 +74,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `3971b1c0c640fd4402db686f04045e029a56e984` (`feat: live sync worker, synced quick spends, rename propagation (48)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 47 - Rebuilt release APKs after Batch 46
 
