@@ -9,13 +9,13 @@
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
-- Release split APKs rebuilt after Batch 42 (source `b97c298`), all using the existing
+- Release split APKs rebuilt after Batch 44 (source `0036fe8`), all using the existing
   debug signing key: `app-arm64-v8a-release.apk` (27,923,473 bytes, SHA-256
-  `68F4A47C602D8E19B41DBE1236CBA46AEE463D2DDA83197B7133A715BB87CB8B`),
+  `2474F4D0429829B529408A044891663E223DD5A73932C8D284EB34042D7F1DF9`),
   `app-armeabi-v7a-release.apk` (26,162,029 bytes, SHA-256
-  `F522DF59F7D319EA2E86E7E19619DF698251435EC9985B3CB585F471CDE8BEBD`), and
+  `4E6CA79DEB7C72E96FE1C5B29ACB8BDF8C7D8266AF34D8F2FAC47C5327725197`), and
   `app-x86_64-release.apk` (29,546,005 bytes, SHA-256
-  `CFBC2EE81FBAEC16B8374D59FF1F9587B0DC0AF802CD070AF63232958848EC10`).
+  `8A1362FB5D17F4DA843FD93BE21BD61F7D1E378E0D5E43041CFD1E1D81A4C440`).
 - Firebase project **`namu-2026`** (user-owned, `dudhatrabhavya880@gmail.com`, project number
   `683841245770`) is now the live-sync backend. **Anonymous sign-in is enabled and verified**
   via the Identity Toolkit Admin config API (`signIn.anonymous.enabled = true`). Real
@@ -24,6 +24,29 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 45 - Rebuilt release APKs after Batch 44
+
+**Build**
+
+- Ran `flutter build apk --split-per-abi --release` from source `0036fe8`.
+- No source code changed in this batch; only these verified release artifacts
+  and their hashes are recorded.
+
+**Artifacts**
+
+- `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` — 27,923,473 bytes,
+  SHA-256 `2474F4D0429829B529408A044891663E223DD5A73932C8D284EB34042D7F1DF9`
+- `build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk` — 26,162,029 bytes,
+  SHA-256 `4E6CA79DEB7C72E96FE1C5B29ACB8BDF8C7D8266AF34D8F2FAC47C5327725197`
+- `build/app/outputs/flutter-apk/app-x86_64-release.apk` — 29,546,005 bytes,
+  SHA-256 `8A1362FB5D17F4DA843FD93BE21BD61F7D1E378E0D5E43041CFD1E1D81A4C440`
+
+**Verification status**
+
+- APKs still use the existing debug signing key and are gitignored. Replace with
+  a private keystore before publication.
+- Device retest remains `MANUAL_DEVICE_VERIFICATION_PENDING` until reported.
 
 ### Batch 44 - Create/join more virtual books from any state; entity creator names
 
