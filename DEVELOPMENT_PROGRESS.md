@@ -60,8 +60,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `64afbf564e791ca0413e56473093927a3b978cd1` (`feat: periodic auto-sync, creator/item/entity filters, note-as-title tiles (46)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 45 - Rebuilt release APKs after Batch 44
 
