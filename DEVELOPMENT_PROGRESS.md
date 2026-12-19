@@ -62,8 +62,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `263804b1b34dde553d60ad507f03e3e0bff1e0e2` (`fix: plural Firestore collections so virtual books actually sync (38)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 **Device retest note**
 
