@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:namu/core/utils/book_key.dart';
 import 'package:namu/core/utils/sync_ids.dart';
 import 'package:namu/features/activity/data/activity_log_repository.dart';
 import 'package:namu/features/books/data/books_repository.dart';
+import 'package:namu/features/dashboard/data/quick_spend_repository.dart';
 import 'package:namu/features/entities/data/entity_repository.dart';
 import 'package:namu/features/settings/data/settings_repository.dart';
 import 'package:namu/features/sync/data/firestore_sync_backend.dart';
@@ -26,6 +28,14 @@ class FakeSyncBackend implements SyncBackend {
   final Map<String, RemoteRecord> store = {};
   final Map<String, String> _wallets = {};
   bool ready = true;
+
+  final StreamController<void> _changes = StreamController<void>.broadcast();
+
+  /// Simulates a server-side change waking live listeners.
+  void emitChange() => _changes.add(null);
+
+  @override
+  Stream<void> watchRecords(String walletId, String kind) => _changes.stream;
 
   @override
   Future<bool> ensureReady() async => ready;
@@ -550,6 +560,136 @@ void main() {
     expect(byDescription['Dinner'], 'Ravi');
   });
 
+  test('quick spends sync between phones (create, rename, delete)', () async {
+    final serviceA = makeService(<String, String>{}, booksA);
+    final created = await serviceA.createVirtualBook(
+      name: 'Family ledger',
+      secret: 'fixed-strong-secret',
+      memberName: 'Asha',
+    );
+    final repoA = QuickSpendRepository(AppDatabase.instance);
+    await repoA.create(
+      label: 'Chai',
+      description: 'Chai',
+      iconName: 'cafe',
+      amountPaise: 0,
+    );
+    await serviceA.syncNow();
+
+    final serviceB = makeService(<String, String>{}, booksB);
+    await serviceB.joinVirtualBook(key: created.key, memberName: 'Ravi');
+    final repoB = QuickSpendRepository(AppDatabase.instance);
+    var labels = (await repoB.all()).map((s) => s.label).toList();
+    expect(labels, contains('Chai'));
+
+    // Ravi renames it (amount still optional) and adds a saved amount;
+    // Asha receives the renamed item with the new amount.
+    final chaiId = (await repoB.all()).firstWhere((s) => s.label == 'Chai').id;
+    await repoB.update(
+      id: chaiId,
+      label: 'Cutting chai',
+      description: 'Cutting chai',
+      iconName: 'cafe',
+      amountPaise: 2000,
+    );
+    await serviceB.syncNow();
+    await booksA.switchTo(created.book);
+    await serviceA.syncNow();
+    labels = (await repoA.all()).map((s) => s.label).toList();
+    expect(labels, contains('Cutting chai'));
+    expect(labels, isNot(contains('Chai')));
+    expect(
+      (await repoA.all())
+          .firstWhere((s) => s.label == 'Cutting chai')
+          .amountPaise,
+      2000,
+    );
+
+    // Deleting on one phone removes it on the other after sync.
+    await booksB.switchTo(
+      (await booksB.all()).firstWhere((b) => b.walletId != null),
+    );
+    final cuttingId = (await repoB.all())
+        .firstWhere((s) => s.label == 'Cutting chai')
+        .id;
+    await repoB.delete(cuttingId);
+    await serviceB.syncNow();
+    await booksA.switchTo(created.book);
+    await serviceA.syncNow();
+    labels = (await repoA.all()).map((s) => s.label).toList();
+    expect(labels, isNot(contains('Cutting chai')));
+  });
+
+  test('live listener pulls a change without any manual sync', () async {
+    final serviceA = makeService(<String, String>{}, booksA);
+    final created = await serviceA.createVirtualBook(
+      name: 'Family ledger',
+      secret: 'fixed-strong-secret',
+      memberName: 'Asha',
+    );
+    final entityId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Ravi',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 12000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:15',
+      description: 'First entry',
+    );
+    await serviceA.syncNow();
+
+    final serviceB = makeService(<String, String>{}, booksB);
+    final joined = await serviceB.joinVirtualBook(
+      key: created.key,
+      memberName: 'Ravi',
+    );
+    expect(
+      (await transactions.query(const TransactionFilter())).single.description,
+      'First entry',
+    );
+
+    var changes = 0;
+    await serviceB.startLiveSync(onChanged: () => changes++);
+    try {
+      // Asha adds an entry on her phone and syncs; the "server" notifies.
+      await booksA.switchTo(created.book);
+      await transactions.create(
+        entityId: entityId,
+        type: TransactionType.send,
+        amountPaise: 3000,
+        paymentMode: PaymentMode.cash,
+        date: now,
+        time: '11:00',
+        description: 'Live entry',
+      );
+      await serviceA.syncNow();
+      await booksB.switchTo(joined);
+      backend.emitChange();
+
+      // Ravi's phone pulls it live (debounced) with no manual sync call.
+      var found = false;
+      for (var i = 0; i < 50 && !found; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        final descriptions = (await transactions.query(
+          const TransactionFilter(),
+        )).map((t) => t.description);
+        found = descriptions.contains('Live entry');
+      }
+      expect(found, isTrue);
+      expect(changes, greaterThanOrEqualTo(1));
+    } finally {
+      serviceB.stopLiveSync();
+    }
+  });
+
   test('Firestore collection names match the security rules (plural)', () {
     // firestore.rules only allows shared_books/{id}/entities and
     // /transactions. The sync engine kinds are singular, so the backend must
@@ -564,6 +704,14 @@ void main() {
     expect(
       FirestoreSyncBackend.collectionNameForKind('transactions'),
       'transactions',
+    );
+    expect(
+      FirestoreSyncBackend.collectionNameForKind('quick_spend'),
+      'quick_spends',
+    );
+    expect(
+      FirestoreSyncBackend.collectionNameForKind('quick_spends'),
+      'quick_spends',
     );
   });
 

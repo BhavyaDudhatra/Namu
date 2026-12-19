@@ -894,10 +894,18 @@ class _QuickSpendManagerSheetState
                   ),
                   inputFormatters: [AmountInputFormatter()],
                   decoration: const InputDecoration(
-                    labelText: 'Amount (₹)',
-                    hintText: '0.00',
+                    labelText: 'Amount (₹) — optional',
+                    hintText: 'Leave empty if you always type it',
                   ),
-                  validator: Validators.amount,
+                  // Amount is optional for a quick spend: empty (or 0) means
+                  // "ask me each time" and stores 0 like the seeded presets.
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    if (text.isEmpty || text == '0' || text == '0.00') {
+                      return null;
+                    }
+                    return Validators.amount(value);
+                  },
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
@@ -949,10 +957,10 @@ class _QuickSpendManagerSheetState
 
     final repository = ref.read(quickSpendRepositoryProvider);
     try {
-      final amountPaise = Money.parseToPaise(amountText) ?? 0;
-      if (amountPaise <= 0) {
-        throw const FormatException('Enter an amount greater than zero.');
-      }
+      // Blank/zero amount is allowed (item simply has no saved amount).
+      final amountPaise = amountText.isEmpty
+          ? 0
+          : (Money.parseToPaise(amountText) ?? 0);
       if (existing == null) {
         await repository.create(
           label: labelText,

@@ -41,6 +41,7 @@ class FirestoreSyncBackend implements SyncBackend {
   static String collectionNameForKind(String kind) => switch (kind) {
     'entity' || 'entities' => 'entities',
     'transaction' || 'transactions' => 'transactions',
+    'quick_spend' || 'quick_spends' => 'quick_spends',
     _ => kind,
   };
 
@@ -91,6 +92,10 @@ class FirestoreSyncBackend implements SyncBackend {
             .map((doc) => RemoteRecord.fromMap(doc.id, doc.data()))
             .toList(growable: false);
       });
+
+  @override
+  Stream<void> watchRecords(String walletId, String kind) =>
+      _records(walletId, kind).snapshots().map((_) {});
 
   @override
   Future<void> upsertRecords(String walletId, List<RemoteRecord> records) =>

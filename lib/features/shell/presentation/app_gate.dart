@@ -7,6 +7,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/services/shortcut_service.dart';
 import '../../../core/services/widget_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/models/book.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
@@ -32,6 +33,8 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
 
   bool _recurringProcessed = false;
   Timer? _autoSyncTimer;
+  ProviderSubscription<AsyncValue<LedgerBook>>? _activeBookWatch;
+  int? _liveBookId;
   String? _pendingRoute;
   DateTime? _pausedAt;
   StreamSubscription<String>? _shortcutSub;
@@ -56,6 +59,25 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
       }
     } catch (_) {
       // Never let sync break startup or resume.
+    }
+  }
+
+  /// (Re)starts live snapshot sync for the currently open book. When other
+  /// phones change records, the service pulls them and calls back here so
+  /// the UI refreshes in place — no app restart, page refresh, or manual
+  /// Sync now needed.
+  Future<void> _restartLiveSync() async {
+    _liveBookId = ref.read(activeBookProvider).value?.id;
+    try {
+      await ref
+          .read(sharedBookServiceProvider)
+          .startLiveSync(
+            onChanged: () {
+              if (mounted) ref.read(dataRevisionProvider.notifier).bump();
+            },
+          );
+    } catch (_) {
+      // Live sync is best-effort; periodic/triggered sync still covers it.
     }
   }
 
@@ -91,10 +113,20 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
     _autoSyncTimer = Timer.periodic(_autoSyncInterval, (_) {
       if (mounted) unawaited(_syncSharedBooksQuietly(periodic: true));
     });
+    // Live sync follows the open book: restart listeners whenever the
+    // active book changes (switch/create/join in My books).
+    _activeBookWatch = ref.listenManual(activeBookProvider, (previous, next) {
+      final id = next.value?.id;
+      if (id == null || id == _liveBookId) return;
+      unawaited(_restartLiveSync());
+    });
+    unawaited(_restartLiveSync());
   }
 
   @override
   void dispose() {
+    _activeBookWatch?.close();
+    ref.read(sharedBookServiceProvider).stopLiveSync();
     _autoSyncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _shortcutSub?.cancel();

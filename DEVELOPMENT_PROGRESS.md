@@ -3,9 +3,9 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v17**
+- Database schema: **v18**
 - Analyzer: clean
-- Test suite: **200/200 passing**
+- Test suite: **204/204 passing**
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
@@ -24,6 +24,58 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 48 - Live sync worker, synced quick spends, rename propagation, optional quick-spend amount
+
+**Implemented features**
+
+- **Live sync worker:** `SharedBookService.startLiveSync` subscribes to
+  Firestore snapshot streams for the open book's entity/transaction/
+  quick-spend collections; any remote change triggers a debounced (800 ms)
+  sync and an `onChanged` bump so the UI updates in place — no restart,
+  page refresh, or manual Sync now. `AppGate` (re)starts it on launch and
+  whenever the active book changes, and stops it on dispose. The Batch 46
+  one-minute periodic sync remains as the safety net for non-open books and
+  dropped listeners. New `SyncBackend.watchRecords` API (Firestore
+  `snapshots()`; fake backend gained a broadcast change controller).
+- **Quick spends sync between devices:** quick spends gained a stable
+  `sync_id` (schema v18, additive/guarded) and now sync as encrypted
+  `quick_spend` records in the plural `quick_spends` Firestore subcollection
+  with the same last-write-wins pull/push as entities/transactions —
+  creates, renames, amount/icon edits and soft-deletes all propagate.
+  `firestore.rules` gained the matching `quick_spends` match and **was
+  deployed to `namu-2026`** (`firebase deploy --only firestore:rules`,
+  compiled and released successfully). Local quick-spend edits also fire the
+  auto-sync hook. Known edge: two phones independently creating the same
+  label before syncing can conflict on the label-unique index until one is
+  renamed; the affected record is reported like other sync failures.
+- **Rename propagation:** renaming a quick spend whose note still equals its
+  old name now also moves the note to the new name, and already-recorded
+  General transactions carrying the old note are renamed in place
+  (description + updated_at, so the change syncs) — the Transactions page
+  shows the new title everywhere. Same-word entries for real people and
+  unrelated notes are untouched.
+- **Optional amount:** the quick-spend editor's Amount field is no longer
+  required — blank/0 stores 0 ("Set amount" tile state), on both add and
+  edit.
+
+**Database migrations**
+
+- v17 -> v18 is additive: nullable `quick_spends.sync_id` only (guarded).
+  Backups carry it automatically.
+
+**Tests executed**
+
+- `dart format` on all changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **204/204 passed** (adds live-listener pull test,
+  quick-spend create/rename/delete cross-phone sync test, rename-propagation
+  and optional-amount repository tests).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 47 - Rebuilt release APKs after Batch 46
 

@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/database/app_database.dart';
+import '../../../core/utils/sync_ids.dart';
 import 'quick_spends.dart';
 
 enum QuickSpendSort { manual, amountDesc, amountAsc, label }
@@ -41,6 +42,11 @@ class QuickSpendRepository {
   QuickSpendRepository(this._database);
 
   final AppDatabase _database;
+
+  /// Optional hook fired after a successful mutation. The app wires this to
+  /// shared-book auto-sync so quick-spend changes reach other phones sharing
+  /// a virtual book; null = no hook (personal books sync nothing anyway).
+  void Function()? onDataMutated;
 
   static const String table = 'quick_spends';
 
@@ -123,7 +129,7 @@ class QuickSpendRepository {
       amountPaise: amountPaise,
     );
     final db = await _database.database;
-    return db.transaction<int>((txn) async {
+    final createdId = await db.transaction<int>((txn) async {
       await _rejectDuplicateLabel(txn, values['label'] as String);
       final nextOrder =
           Sqflite.firstIntValue(
@@ -136,12 +142,15 @@ class QuickSpendRepository {
       final now = DateTime.now().toUtc().toIso8601String();
       return txn.insert(table, {
         ...values,
+        'sync_id': SyncIds.newSyncId(),
         'sort_order': nextOrder,
         'is_deleted': 0,
         'created_at': now,
         'updated_at': now,
       });
     });
+    onDataMutated?.call();
+    return createdId;
   }
 
   Future<void> update({
@@ -161,7 +170,7 @@ class QuickSpendRepository {
     await db.transaction<void>((txn) async {
       final existing = await txn.query(
         table,
-        columns: ['id'],
+        columns: ['id', 'label', 'description'],
         where: 'id = ? AND is_deleted = 0',
         whereArgs: [id],
         limit: 1,
@@ -174,23 +183,66 @@ class QuickSpendRepository {
         values['label'] as String,
         excludeId: id,
       );
+      final oldLabel = (existing.first['label'] as String?) ?? '';
+      final oldDescription = (existing.first['description'] as String?) ?? '';
+      final newLabel = values['label'] as String;
+      var newDescription = values['description'] as String;
+      // Renaming only the Name follows through to the note when the note was
+      // still the old name (the common case): the note is the transaction
+      // title, so a label rename must not leave entries titled with the old
+      // name. A deliberately different note is left alone.
+      if (newDescription == oldDescription &&
+          oldDescription.trim().toLowerCase() ==
+              oldLabel.trim().toLowerCase() &&
+          newLabel.trim().toLowerCase() != oldLabel.trim().toLowerCase()) {
+        newDescription = newLabel;
+      }
+      final now = DateTime.now().toUtc().toIso8601String();
       await txn.update(
         table,
-        {...values, 'updated_at': DateTime.now().toUtc().toIso8601String()},
+        {...values, 'description': newDescription, 'updated_at': now},
         where: 'id = ?',
         whereArgs: [id],
       );
+      // Entries already recorded from this quick spend carry its old note as
+      // their title; rename them too (General entries only — quick spends
+      // always record against General) so the transaction page shows the
+      // new name everywhere. updated_at moves so the change syncs.
+      if (newDescription != oldDescription &&
+          oldDescription.trim().isNotEmpty) {
+        final generalRows = await txn.query(
+          'entities',
+          columns: ['id'],
+          where: "LOWER(TRIM(name)) = 'general' AND type = 'person'",
+        );
+        if (generalRows.isNotEmpty) {
+          final placeholders = List.filled(generalRows.length, '?').join(',');
+          await txn.rawUpdate(
+            'UPDATE transactions SET description = ?, updated_at = ? '
+            'WHERE deleted_at IS NULL AND entity_id IN ($placeholders) '
+            "AND LOWER(TRIM(COALESCE(description, ''))) = LOWER(TRIM(?))",
+            [
+              newDescription,
+              now,
+              for (final row in generalRows) (row['id'] as num).toInt(),
+              oldDescription,
+            ],
+          );
+        }
+      }
     });
+    onDataMutated?.call();
   }
 
   Future<void> delete(int id) async {
     final db = await _database.database;
-    await db.update(
+    final changed = await db.update(
       table,
       {'is_deleted': 1, 'updated_at': DateTime.now().toUtc().toIso8601String()},
       where: 'id = ? AND is_deleted = 0',
       whereArgs: [id],
     );
+    if (changed > 0) onDataMutated?.call();
   }
 
   /// Called after a quick-spend transaction is saved, so the next tap starts
@@ -198,7 +250,7 @@ class QuickSpendRepository {
   Future<void> rememberAmount(int id, int amountPaise) async {
     if (amountPaise <= 0) return;
     final db = await _database.database;
-    await db.update(
+    final changed = await db.update(
       table,
       {
         'amount_paise': amountPaise,
@@ -207,6 +259,7 @@ class QuickSpendRepository {
       where: 'id = ? AND is_deleted = 0',
       whereArgs: [id],
     );
+    if (changed > 0) onDataMutated?.call();
   }
 
   Map<String, Object?> _values({

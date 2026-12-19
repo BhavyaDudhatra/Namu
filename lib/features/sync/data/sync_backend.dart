@@ -25,6 +25,11 @@ abstract class SyncBackend {
   Future<List<RemoteRecord>> fetchRecords(String walletId, String kind);
 
   Future<void> upsertRecords(String walletId, List<RemoteRecord> records);
+
+  /// Live change notifications for one record collection: emits whenever the
+  /// server-side collection changes (initial snapshot included), so the app
+  /// can pull fresh records immediately instead of waiting for a refresh.
+  Stream<void> watchRecords(String walletId, String kind);
 }
 
 /// Book metadata stored next to a Wallet ID. Contains the password salt and

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -73,6 +74,13 @@ class SharedBookService {
   final Future<void> Function(String key) _deleteSecret;
 
   bool _syncInProgress = false;
+
+  // Live (snapshot-driven) sync for the currently open book: Firestore
+  // listeners wake a debounced syncNow as soon as any phone changes a
+  // record, and the callback lets the UI refresh without reopening anything.
+  final List<StreamSubscription<void>> _liveSubs = [];
+  Timer? _liveDebounce;
+  void Function()? _liveOnChanged;
 
   /// Conflict rule: the record with the newest edit time wins. Equal times
   /// keep the local copy (identical content, or already-converged values).
@@ -418,6 +426,10 @@ class SharedBookService {
         wallet,
         'transaction',
       );
+      final remoteQuickSpends = await _backend.fetchRecords(
+        wallet,
+        'quick_spend',
+      );
       var pulled = 0;
       var failures = 0;
       Object? firstFailure;
@@ -461,12 +473,25 @@ class SharedBookService {
         }
       }
 
+      for (final record in remoteQuickSpends) {
+        try {
+          if (await _applyQuickSpendRecord(record, key)) pulled++;
+        } catch (error) {
+          failures++;
+          firstFailure ??= error;
+        }
+      }
+
       await _ensureSyncIds('entities');
       await _ensureSyncIds('transactions');
+      await _ensureSyncIds('quick_spends');
 
       final entityBySyncId = {for (final r in remoteEntities) r.syncId: r};
       final transactionBySyncId = {
         for (final r in remoteTransactions) r.syncId: r,
+      };
+      final quickSpendBySyncId = {
+        for (final r in remoteQuickSpends) r.syncId: r,
       };
       final toPush = <RemoteRecord>[];
 
@@ -493,6 +518,20 @@ class SharedBookService {
           RemoteRecord(
             syncId: local.syncId,
             kind: 'transaction',
+            updatedAtMs: local.updatedAtMs,
+            enc: SyncCrypto.encryptJson(key, local.payload),
+          ),
+        );
+      }
+      for (final local in await _localQuickSpendPayloads()) {
+        final remote = quickSpendBySyncId[local.syncId];
+        if (remote != null && local.updatedAtMs <= remote.updatedAtMs) {
+          continue;
+        }
+        toPush.add(
+          RemoteRecord(
+            syncId: local.syncId,
+            kind: 'quick_spend',
             updatedAtMs: local.updatedAtMs,
             enc: SyncCrypto.encryptJson(key, local.payload),
           ),
@@ -543,6 +582,57 @@ class SharedBookService {
       // Offline or not configured: the next edit / manual sync retries.
       return null;
     }
+  }
+
+  /// Starts live sync for the currently open book: Firestore snapshot
+  /// listeners on its entity/transaction/quick-spend collections trigger a
+  /// debounced [syncNow] whenever any phone changes a record, and
+  /// [onChanged] fires when records were pulled/pushed so the UI can refresh
+  /// in place — no page reload or app restart needed. Restarting (calling
+  /// again after a book switch) replaces the previous listeners. No-op when
+  /// the open book is not shared or sync is not configured.
+  Future<void> startLiveSync({required void Function() onChanged}) async {
+    stopLiveSync();
+    _liveOnChanged = onChanged;
+    final current = await state();
+    if (!current.enabled || current.walletId == null) return;
+    if (!await _backend.ensureReady()) return;
+    // state() may have raced a book switch; only subscribe if still enabled.
+    final wallet = current.walletId!;
+    for (final kind in const ['entity', 'transaction', 'quick_spend']) {
+      _liveSubs.add(
+        _backend
+            .watchRecords(wallet, kind)
+            .listen(
+              (_) => _queueLiveSync(),
+              onError: (_) {
+                // A dropped listener is covered by the periodic auto-sync and
+                // by the next mutation-triggered sync; never surface it here.
+              },
+            ),
+      );
+    }
+  }
+
+  /// Stops live listeners (book switch, app dispose). Safe to call anytime.
+  void stopLiveSync() {
+    _liveDebounce?.cancel();
+    _liveDebounce = null;
+    for (final sub in _liveSubs) {
+      unawaited(sub.cancel());
+    }
+    _liveSubs.clear();
+    _liveOnChanged = null;
+  }
+
+  void _queueLiveSync() {
+    _liveDebounce?.cancel();
+    _liveDebounce = Timer(const Duration(milliseconds: 800), () async {
+      final result = await trySyncQuietly();
+      if (result != null && (result.pulled > 0 || result.pushed > 0)) {
+        _liveOnChanged?.call();
+      }
+    });
   }
 
   // ------------------------------------------------------------------ pull
@@ -757,6 +847,56 @@ class SharedBookService {
     return (applied: true, deferred: false);
   }
 
+  Future<bool> _applyQuickSpendRecord(
+    RemoteRecord record,
+    List<int> key,
+  ) async {
+    final db = await _database.database;
+    final local = await _localRowMs(db, 'quick_spends', record.syncId);
+    if (!remoteWins(record.updatedAtMs, local)) return false;
+    if (record.deleted) {
+      await db.update(
+        'quick_spends',
+        {'is_deleted': 1, 'updated_at': _isoOf(record.updatedAtMs)},
+        where: 'sync_id = ?',
+        whereArgs: [record.syncId],
+      );
+      return true;
+    }
+    final payload = SyncCrypto.decryptJson(key, record.enc);
+    final row = <String, Object?>{
+      'sync_id': record.syncId,
+      'label': payload['label'],
+      'description': payload['description'],
+      'icon_name': payload['iconName'] ?? 'payments',
+      'amount_paise': payload['amountPaise'] ?? 0,
+      'sort_order': payload['sortOrder'] ?? 0,
+      'is_deleted': payload['isDeleted'] == true ? 1 : 0,
+      'created_at': payload['createdAt'],
+      'updated_at': payload['updatedAt'],
+    };
+    await db.transaction((txn) async {
+      final rows = await txn.query(
+        'quick_spends',
+        columns: ['id'],
+        where: 'sync_id = ?',
+        whereArgs: [record.syncId],
+        limit: 1,
+      );
+      if (rows.isEmpty) {
+        await txn.insert('quick_spends', row);
+      } else {
+        await txn.update(
+          'quick_spends',
+          row,
+          where: 'id = ?',
+          whereArgs: [(rows.first['id'] as num).toInt()],
+        );
+      }
+    });
+    return true;
+  }
+
   // ------------------------------------------------------------------ push
 
   Future<List<_LocalPayload>> _localEntityPayloads() async {
@@ -870,6 +1010,44 @@ class SharedBookService {
     return result;
   }
 
+  Future<List<_LocalPayload>> _localQuickSpendPayloads() async {
+    final db = await _database.database;
+    if (!await _tableExists(db, 'quick_spends')) return const [];
+    final rows = await db.query('quick_spends', orderBy: 'id ASC');
+    final result = <_LocalPayload>[];
+    for (final row in rows) {
+      final syncId = (row['sync_id'] as String?)?.trim();
+      if (syncId == null || syncId.isEmpty) continue;
+      result.add(
+        _LocalPayload(
+          syncId: syncId,
+          updatedAtMs: _msOf(row['updated_at'] as String?) ?? 0,
+          payload: {
+            'v': 1,
+            'syncId': syncId,
+            'label': row['label'],
+            'description': row['description'],
+            'iconName': row['icon_name'],
+            'amountPaise': row['amount_paise'],
+            'sortOrder': row['sort_order'],
+            'isDeleted': ((row['is_deleted'] as num?)?.toInt() ?? 0) == 1,
+            'createdAt': row['created_at'],
+            'updatedAt': row['updated_at'],
+          },
+        ),
+      );
+    }
+    return result;
+  }
+
+  static Future<bool> _tableExists(Database db, String table) async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [table],
+    );
+    return rows.isNotEmpty;
+  }
+
   Future<List<_Tombstone>> _localTombstones() async {
     final db = await _database.database;
     final exists = await db.rawQuery(
@@ -891,6 +1069,7 @@ class SharedBookService {
 
   Future<void> _ensureSyncIds(String table) async {
     final db = await _database.database;
+    if (!await _tableExists(db, table)) return;
     final rows = await db.query(
       table,
       columns: ['id'],

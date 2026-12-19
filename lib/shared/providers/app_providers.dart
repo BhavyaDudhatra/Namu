@@ -174,9 +174,19 @@ final templateRepositoryProvider = Provider<TemplateRepository>(
   ),
 );
 
-final quickSpendRepositoryProvider = Provider<QuickSpendRepository>(
-  (ref) => QuickSpendRepository(ref.watch(appDatabaseProvider)),
-);
+final quickSpendRepositoryProvider = Provider<QuickSpendRepository>((ref) {
+  final repository = QuickSpendRepository(ref.watch(appDatabaseProvider));
+  // Auto-sync best-effort after quick-spend edits when the open book is
+  // shared, so created/renamed/deleted items reach every other phone.
+  repository.onDataMutated = () {
+    unawaited(
+      Future<void>.microtask(
+        () => ref.read(sharedBookServiceProvider).trySyncQuietly(),
+      ),
+    );
+  };
+  return repository;
+});
 
 final quickSpendsProvider =
     FutureProvider.family<List<QuickSpend>, QuickSpendListArgs>((

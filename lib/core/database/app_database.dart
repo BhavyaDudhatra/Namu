@@ -385,6 +385,8 @@ class AppDatabase {
     await db.execute('''
       CREATE TABLE quick_spends (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        -- Stable cross-device identity for shared-book sync (v18+).
+        sync_id TEXT,
         label TEXT NOT NULL COLLATE NOCASE UNIQUE,
         description TEXT NOT NULL,
         icon_name TEXT NOT NULL DEFAULT 'payments',
@@ -987,6 +989,20 @@ class AppDatabase {
           if (entityColumns.isNotEmpty &&
               !entityColumns.any((column) => column['name'] == 'created_by')) {
             await db.execute('ALTER TABLE entities ADD COLUMN created_by TEXT');
+          }
+          break;
+        case 17:
+          // Additive: stable cross-device identity for quick spends, which
+          // now sync between phones sharing a virtual book. Guarded like
+          // the v15/v16 creator columns.
+          final quickSpendColumns = await db.rawQuery(
+            'PRAGMA table_info(quick_spends)',
+          );
+          if (quickSpendColumns.isNotEmpty &&
+              !quickSpendColumns.any((column) => column['name'] == 'sync_id')) {
+            await db.execute(
+              'ALTER TABLE quick_spends ADD COLUMN sync_id TEXT',
+            );
           }
           break;
         default:

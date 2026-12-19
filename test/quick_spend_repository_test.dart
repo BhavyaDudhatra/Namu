@@ -4,14 +4,22 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:namu/core/constants/app_constants.dart';
 import 'package:namu/core/database/app_database.dart';
 import 'package:namu/core/services/backup_service.dart';
+import 'package:namu/features/activity/data/activity_log_repository.dart';
 import 'package:namu/features/dashboard/data/quick_spend_repository.dart';
 import 'package:namu/features/dashboard/data/quick_spends.dart';
+import 'package:namu/features/entities/data/entity_repository.dart';
+import 'package:namu/features/transactions/data/transaction_repository.dart';
+import 'package:namu/shared/models/enums.dart';
+import 'package:namu/shared/models/ledger_entity.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
   late Directory tempDir;
   late AppDatabase database;
   late QuickSpendRepository repository;
+  late EntityRepository entities;
+  late TransactionRepository transactions;
+  final now = DateTime(2026, 5, 4, 12, 0);
 
   setUpAll(() async {
     sqfliteFfiInit();
@@ -24,6 +32,9 @@ void main() {
     await AppDatabase.instance.deleteDatabaseFile();
     database = AppDatabase.instance;
     repository = QuickSpendRepository(database);
+    final activity = ActivityLogRepository(database);
+    entities = EntityRepository(database, activity);
+    transactions = TransactionRepository(database, activity);
   });
 
   tearDownAll(() async {
@@ -109,6 +120,80 @@ void main() {
     },
   );
 
+  test('renaming a quick spend renames its General transactions', () async {
+    final general = await entities.getOrCreateGeneralEntity();
+    final raviId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Ravi',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    Future<int> txFor(int entityId, String description) => transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 10000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:15',
+      description: description,
+      isRecoverable: false,
+    );
+    final generalLunch = await txFor(general.id!, 'Lunch');
+    final raviLunch = await txFor(raviId, 'Lunch');
+    final generalOther = await txFor(general.id!, 'Other');
+
+    final spendId = await repository.create(
+      label: 'Lunch',
+      description: 'Lunch',
+      iconName: 'restaurant',
+      amountPaise: 0,
+    );
+    // Label-only rename (editor keeps the old note text): the note follows
+    // the new name, and already-recorded General entries are renamed too.
+    await repository.update(
+      id: spendId,
+      label: 'Brunch',
+      description: 'Lunch',
+      iconName: 'restaurant',
+      amountPaise: 0,
+    );
+    final spend = await repository.getById(spendId);
+    expect(spend?.label, 'Brunch');
+    expect(spend?.description, 'Brunch');
+    expect((await transactions.getById(generalLunch))!.description, 'Brunch');
+    // Same-word entries for real people, and unrelated notes, stay put.
+    expect((await transactions.getById(raviLunch))!.description, 'Lunch');
+    expect((await transactions.getById(generalOther))!.description, 'Other');
+  });
+
+  test('amount is optional on create and edit (zero stores fine)', () async {
+    final id = await repository.create(
+      label: 'Tea',
+      description: 'Tea / coffee',
+      iconName: 'cafe',
+      amountPaise: 0,
+    );
+    expect((await repository.getById(id))!.amountPaise, 0);
+    await repository.update(
+      id: id,
+      label: 'Tea',
+      description: 'Tea / coffee',
+      iconName: 'cafe',
+      amountPaise: 2500,
+    );
+    expect((await repository.getById(id))!.amountPaise, 2500);
+    await repository.update(
+      id: id,
+      label: 'Tea',
+      description: 'Tea / coffee',
+      iconName: 'cafe',
+      amountPaise: 0,
+    );
+    expect((await repository.getById(id))!.amountPaise, 0);
+  });
+
   test('backup and restore preserve custom quick spends and amounts', () async {
     final initial = await repository.all();
     final lunch = initial.firstWhere((item) => item.label == 'Lunch');
@@ -158,7 +243,7 @@ void main() {
     );
     expect(marker.single['setting_value'], 'kept');
     expect((await repository.all()).length, quickSpendPresets.length);
-    expect(AppConstants.databaseVersion, 17);
+    expect(AppConstants.databaseVersion, 18);
     final columns = await upgraded.rawQuery('PRAGMA table_info(transactions)');
     expect(
       columns.map((c) => c['name']),

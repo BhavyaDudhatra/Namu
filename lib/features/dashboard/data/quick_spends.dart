@@ -149,6 +149,7 @@ const List<QuickSpendPreset> quickSpendPresets = [
 class QuickSpend {
   const QuickSpend({
     required this.id,
+    this.syncId,
     required this.label,
     required this.description,
     required this.iconName,
@@ -160,6 +161,11 @@ class QuickSpend {
   });
 
   final int id;
+
+  /// Stable cross-device identity for shared-book sync (null on rows created
+  /// before quick spends synced; backfilled on first sync).
+  final String? syncId;
+
   final String label;
   final String description;
   final String iconName;
@@ -174,6 +180,9 @@ class QuickSpend {
   factory QuickSpend.fromMap(Map<String, Object?> map) {
     return QuickSpend(
       id: (map['id'] as num).toInt(),
+      syncId: (map['sync_id'] as String?)?.trim().isNotEmpty == true
+          ? (map['sync_id'] as String).trim()
+          : null,
       label: (map['label'] as String?) ?? '',
       description: (map['description'] as String?) ?? '',
       iconName: (map['icon_name'] as String?) ?? QuickSpendIcons.fallbackKey,
@@ -191,6 +200,7 @@ class QuickSpend {
 
   Map<String, Object?> toMap() => {
     'id': id,
+    'sync_id': syncId,
     'label': label,
     'description': description,
     'icon_name': iconName,
@@ -202,6 +212,7 @@ class QuickSpend {
   };
 
   QuickSpend copyWith({
+    String? syncId,
     String? label,
     String? description,
     String? iconName,
@@ -212,6 +223,7 @@ class QuickSpend {
   }) {
     return QuickSpend(
       id: id,
+      syncId: syncId ?? this.syncId,
       label: label ?? this.label,
       description: description ?? this.description,
       iconName: iconName ?? this.iconName,
