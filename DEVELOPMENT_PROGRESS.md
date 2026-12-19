@@ -49,6 +49,11 @@
 - Real-device retest of cross-device virtual-book sharing remains
   `MANUAL_DEVICE_VERIFICATION_PENDING` until reported from physical phones.
 
+**Commit / push**
+
+- Commit: `d334c37abc848feb3aebd0116ee4165403f0658f` (`docs: record rebuilt release APKs (39)`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
 ### Batch 38 - Cross-device sync fix (Firestore collection names) + dashboard book name
 
 **Root cause found**
