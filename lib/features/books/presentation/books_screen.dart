@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/services/firebase_bootstrap.dart';
 import '../../../shared/models/book.dart';
 import '../../../shared/providers/app_providers.dart';
@@ -356,6 +357,7 @@ class _VirtualBookCard extends ConsumerStatefulWidget {
 class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
   SharedBookState? _shared;
   String? _key;
+  String? _memberName;
   bool _loaded = false;
   final bool _busy = false;
   final bool _configured = FirebaseBootstrap.hasBeenConfigured;
@@ -380,10 +382,14 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
     }
     final state = await service.state();
     final key = await service.currentBookKey();
+    final memberName = await ref
+        .read(settingsRepositoryProvider)
+        .get(AppConstants.settingVirtualMemberName);
     if (!mounted) return;
     setState(() {
       _shared = state;
       _key = key;
+      _memberName = memberName;
       _loaded = true;
     });
   }
@@ -454,6 +460,24 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
     );
     if (name == null || name.trim().isEmpty) return null;
     return name.trim();
+  }
+
+  /// Lets a member set/change their name after joining (e.g. books joined
+  /// before the name prompt existed). Only future entries get the new name;
+  /// earlier entries keep whoever created them.
+  Future<void> _setMemberName() async {
+    final name = await _askMemberName();
+    if (name == null || !mounted) return;
+    await ref
+        .read(settingsRepositoryProvider)
+        .set(AppConstants.settingVirtualMemberName, name);
+    if (!mounted) return;
+    await _refresh();
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      'You will appear as "$name" on entries you add in this book.',
+    );
   }
 
   Future<void> _createVirtual() async {
@@ -797,6 +821,19 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.person_outline_rounded),
+                  title: const Text('Your name in this book'),
+                  subtitle: Text(
+                    _memberName?.trim().isNotEmpty == true
+                        ? _memberName!.trim()
+                        : 'Not set — tap to add your name',
+                  ),
+                  trailing: const Icon(Icons.edit_outlined, size: 18),
+                  onTap: _busy ? null : _setMemberName,
+                ),
+                const SizedBox(height: 4),
                 Text('NAMU key', style: theme.textTheme.labelMedium),
                 const SizedBox(height: 4),
                 Row(

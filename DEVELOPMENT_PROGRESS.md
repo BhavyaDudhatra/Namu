@@ -25,6 +25,21 @@
 
 ## Batches
 
+### Batch 42 - Set/change member name from the virtual-book card
+
+- Completes Batch 40 for phones that joined a virtual book before the
+  username prompt existed: the shared-book card now shows "Your name in this
+  book" (current name or "Not set — tap to add your name") and lets the user
+  set/change it, stored in the same per-book setting used for creator
+  stamping. No schema change.
+- `dart format`, `flutter analyze` (`No issues found!`) and
+  `flutter test` (**193/193 passed**) re-run after this UI-only change.
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
 ### Batch 41 - Rebuilt release APKs after Batch 40
 
 **Build**
@@ -73,6 +88,9 @@
 - Display: transaction tiles show `by <name>` in the subtitle when present,
   and the transaction detail screen shows a "Created by" row. Stopping
   sharing removes the stored member name with the other sync settings.
+- The virtual-book card also shows "Your name in this book" so members who
+  joined before the prompt existed can set/change their name there; only
+  entries added afterwards carry the new name.
 
 **Database migrations**
 
