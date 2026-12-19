@@ -49,6 +49,11 @@
   a private keystore before publication.
 - Device retest remains `MANUAL_DEVICE_VERIFICATION_PENDING` until reported.
 
+**Commit / push**
+
+- Commit: `1b5edcd408c3964dd4d7c455bb3a8697575cdace` (`docs: record rebuilt release APKs (43)`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
 ### Batch 42 - Set/change member name from the virtual-book card
 
 - Completes Batch 40 for phones that joined a virtual book before the
