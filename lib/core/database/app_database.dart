@@ -194,6 +194,9 @@ class AppDatabase {
         -- Stable cross-device Transaction ID for shared-book sync. This is
         -- the global identity; the integer id above stays a local key.
         sync_id TEXT,
+        -- Virtual-book member name of the user who created this entry on
+        -- their phone (null in personal books and older rows).
+        created_by TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities (id)
@@ -957,6 +960,20 @@ class AppDatabase {
             'CREATE INDEX IF NOT EXISTS idx_quick_spends_active '
             'ON quick_spends (is_deleted, sort_order)',
           );
+          break;
+        case 15:
+          // Additive: remember which virtual-book member created each entry.
+          // Existing rows keep NULL (unknown creator) and stay untouched.
+          // Guarded so a database that already gained the column (e.g. one
+          // created by a newer schema but marked with an older version)
+          // upgrades cleanly instead of failing on a duplicate column.
+          final columns = await db.rawQuery('PRAGMA table_info(transactions)');
+          if (columns.isNotEmpty &&
+              !columns.any((column) => column['name'] == 'created_by')) {
+            await db.execute(
+              'ALTER TABLE transactions ADD COLUMN created_by TEXT',
+            );
+          }
           break;
         default:
           break;

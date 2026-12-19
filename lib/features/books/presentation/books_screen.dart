@@ -441,6 +441,21 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
     return '${two(d.day)}-${two(d.month)}-${d.year} ${two(d.hour)}:${two(d.minute)}';
   }
 
+  /// Every member of a virtual book enters the name other phones will see
+  /// next to entries they add. Cancelling aborts the create/join, so a book
+  /// is never added half-way without its local member name.
+  Future<String?> _askMemberName() async {
+    final name = await showAppTextFieldDialog(
+      context: context,
+      title: 'Your name in this book',
+      hint: 'e.g. Asha',
+      label: 'Your name',
+      maxLength: 40,
+    );
+    if (name == null || name.trim().isEmpty) return null;
+    return name.trim();
+  }
+
   Future<void> _createVirtual() async {
     final name = await showAppTextFieldDialog(
       context: context,
@@ -450,9 +465,13 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
       maxLength: 40,
     );
     if (name == null || !mounted) return;
+    final memberName = await _askMemberName();
+    if (memberName == null || !mounted) return;
     try {
       final result = await _runBusy(
-        ref.read(sharedBookServiceProvider).createVirtualBook(name: name),
+        ref
+            .read(sharedBookServiceProvider)
+            .createVirtualBook(name: name, memberName: memberName),
         message: 'Creating virtual book…',
       );
       if (result == null || !mounted) return;
@@ -495,9 +514,13 @@ class _VirtualBookCardState extends ConsumerState<_VirtualBookCard> {
       maxLength: 300,
     );
     if (key == null || !mounted) return;
+    final memberName = await _askMemberName();
+    if (memberName == null || !mounted) return;
     try {
       final book = await _runBusy(
-        ref.read(sharedBookServiceProvider).joinVirtualBook(key: key),
+        ref
+            .read(sharedBookServiceProvider)
+            .joinVirtualBook(key: key, memberName: memberName),
         message: 'Joining virtual book…',
       );
       if (book == null) return;

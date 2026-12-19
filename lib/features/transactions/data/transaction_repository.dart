@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/services/finance_service.dart';
 import '../../../core/utils/app_date.dart';
@@ -72,6 +73,20 @@ class TransactionRepository {
     final modeKey = normalizePaymentModeKey(
       paymentModeKey ?? paymentMode?.name ?? PaymentMode.other.name,
     );
+    // In a virtual book, stamp the local member's name (asked when the book
+    // was created/joined) as this entry's creator. Personal books have no
+    // such setting, so created_by stays null there. Editing a transaction
+    // later never changes the original creator.
+    final memberRows = await db.query(
+      'settings',
+      columns: ['setting_value'],
+      where: 'setting_key = ?',
+      whereArgs: [AppConstants.settingVirtualMemberName],
+      limit: 1,
+    );
+    final createdBy = memberRows.isEmpty
+        ? null
+        : _emptyToNull(memberRows.first['setting_value'] as String?);
     final createdId = await db.transaction<int>((txn) async {
       final id = await txn.insert('transactions', {
         'entity_id': entityId,
@@ -96,6 +111,7 @@ class TransactionRepository {
         'category_id': categoryId,
         // Stable cross-device Transaction ID, assigned once at creation.
         'sync_id': SyncIds.newSyncId(),
+        'created_by': createdBy,
         'created_at': now,
         'updated_at': now,
       });

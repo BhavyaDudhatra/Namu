@@ -35,6 +35,7 @@ class LedgerTransaction {
     required this.createdAt,
     required this.updatedAt,
     this.syncId,
+    this.createdBy,
     this.deletedAt,
     this.attachments = const [],
   });
@@ -96,6 +97,13 @@ class LedgerTransaction {
   /// Stable cross-device Transaction ID for shared-book sync. The integer
   /// [id] is only a local key; this UUID is the identity other phones use.
   final String? syncId;
+
+  /// Display name of the virtual-book member who created this entry on their
+  /// phone. Null in personal books and for entries made before this was
+  /// recorded. Synced with the transaction so every phone shows the author.
+  final String? createdBy;
+
+  bool get hasCreator => createdBy?.trim().isNotEmpty == true;
 
   /// Non-null when this transaction is in trash (soft-deleted).
   final DateTime? deletedAt;
@@ -207,6 +215,7 @@ class LedgerTransaction {
       createdAt: createdAt,
       updatedAt: updatedAt,
       syncId: syncId,
+      createdBy: createdBy,
       deletedAt: deletedAt,
       attachments: attachments ?? this.attachments,
     );
@@ -257,6 +266,9 @@ class LedgerTransaction {
           ?.toLocal(),
       syncId: (map['sync_id'] as String?)?.trim().isNotEmpty == true
           ? (map['sync_id'] as String).trim()
+          : null,
+      createdBy: (map['created_by'] as String?)?.trim().isNotEmpty == true
+          ? (map['created_by'] as String).trim()
           : null,
       attachments: attachments,
     );

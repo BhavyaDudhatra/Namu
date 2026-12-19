@@ -380,6 +380,63 @@ void main() {
     );
   });
 
+  test('member names travel with transactions between phones', () async {
+    final serviceA = makeService(<String, String>{}, booksA);
+    final created = await serviceA.createVirtualBook(
+      name: 'Family ledger',
+      secret: 'fixed-strong-secret',
+      memberName: 'Asha',
+    );
+    final entityId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Ravi',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final lunchId = await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 12000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:15',
+      description: 'Lunch',
+    );
+    // Stamped locally at creation from the book's member name.
+    expect((await transactions.getById(lunchId))!.createdBy, 'Asha');
+    await serviceA.syncNow();
+
+    // The friend joins with their own name; Asha's entry keeps her name.
+    final serviceB = makeService(<String, String>{}, booksB);
+    await serviceB.joinVirtualBook(key: created.key, memberName: 'Ravi');
+    final bTxs = await transactions.query(const TransactionFilter());
+    expect(bTxs.single.description, 'Lunch');
+    expect(bTxs.single.createdBy, 'Asha');
+    expect(bTxs.single.hasCreator, isTrue);
+
+    // Ravi adds an entry; it is stamped with his name and syncs back to Asha.
+    await transactions.create(
+      entityId: bTxs.single.entityId,
+      type: TransactionType.send,
+      amountPaise: 8000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '19:00',
+      description: 'Dinner',
+    );
+    await serviceB.syncNow();
+    await booksA.switchTo(created.book);
+    await serviceA.syncNow();
+    final byDescription = {
+      for (final t in await transactions.query(const TransactionFilter()))
+        t.description: t.createdBy,
+    };
+    expect(byDescription['Lunch'], 'Asha');
+    expect(byDescription['Dinner'], 'Ravi');
+  });
+
   test('Firestore collection names match the security rules (plural)', () {
     // firestore.rules only allows shared_books/{id}/entities and
     // /transactions. The sync engine kinds are singular, so the backend must

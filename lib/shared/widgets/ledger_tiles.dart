@@ -34,6 +34,7 @@ class TransactionTile extends StatelessWidget {
     final icon = sent ? Icons.north_east_rounded : Icons.south_west_rounded;
     final subtitleParts = <String>[
       transaction.obligationLabel,
+      if (transaction.hasCreator) 'by ${transaction.createdBy!.trim()}',
       transaction.paymentModeLabel,
       if (transaction.location?.trim().isNotEmpty ?? false)
         transaction.location!.trim(),

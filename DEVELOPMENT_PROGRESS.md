@@ -3,9 +3,9 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v15**
+- Database schema: **v16**
 - Analyzer: clean
-- Test suite: **192/192 passing**
+- Test suite: **193/193 passing**
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
@@ -24,6 +24,47 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 40 - Member username for virtual books, shown as transaction creator
+
+**Implemented features**
+
+- Creating a virtual book and joining one with a key now ask for the local
+  user's name ("Your name in this book"). Cancelling either prompt aborts
+  before anything is created. The name is stored per book database
+  (`virtual_member_name` setting) on that phone only.
+- Transactions created in a virtual book are stamped with that member name
+  (`transactions.created_by`, set in `TransactionRepository.create` from the
+  book setting). Editing an entry never changes its original creator;
+  personal books have no member name, so their entries stay unstamped.
+- The creator travels in the encrypted sync payload, so every phone sharing
+  the book sees who added each entry. Older entries (and entries from phones
+  that joined before this feature) keep a null creator and simply show no
+  author.
+- Display: transaction tiles show `by <name>` in the subtitle when present,
+  and the transaction detail screen shows a "Created by" row. Stopping
+  sharing removes the stored member name with the other sync settings.
+
+**Database migrations**
+
+- v15 -> v16 is additive: nullable `transactions.created_by` column only,
+  guarded (no-op when the column or table is absent, as in partial-schema
+  upgrade fixtures). No rows are rewritten; backups include the column
+  automatically and older backups restore with a null creator.
+
+**Tests executed**
+
+- `dart format` on all changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **193/193 passed** (adds an end-to-end two-phone test:
+  creator stamped on create, preserved on join pull, second member's entry
+  stamped with their own name and synced back; v14->v16 upgrade assertion
+  updated).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 39 - Rebuilt release APKs after Batch 38
 

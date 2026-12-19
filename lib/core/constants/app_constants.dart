@@ -12,7 +12,7 @@ class AppConstants {
 
   /// SQLite database file name and schema version.
   static const String databaseName = 'namu.db';
-  static const int databaseVersion = 15;
+  static const int databaseVersion = 16;
 
   /// Documented backup format identifiers.
   static const String backupFormat = 'namu-backup';
@@ -56,6 +56,12 @@ class AppConstants {
   static const String settingSyncEnabled = 'sync_enabled';
   static const String settingSyncSalt = 'sync_salt';
   static const String settingSyncLastSyncedAt = 'sync_last_synced_at';
+
+  /// The local user's display name inside one virtual book, asked when the
+  /// book is created or joined. Stamped onto transactions created in that
+  /// book (`created_by`) so everyone sharing the book sees who added each
+  /// entry. Stored per book database; absent in personal books.
+  static const String settingVirtualMemberName = 'virtual_member_name';
 
   /// Secure-storage key prefix for shared-book passwords (one per Wallet ID).
   static const String syncPasswordKeyPrefix = 'namu.sync.password.';

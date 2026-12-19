@@ -174,6 +174,7 @@ class SharedBookService {
   Future<({LedgerBook book, String key})> createVirtualBook({
     required String name,
     String? secret,
+    String? memberName,
   }) async {
     final books = _books;
     if (books == null) {
@@ -188,6 +189,7 @@ class SharedBookService {
     final created = await books.create(name, kind: BookKind.virtual);
     await books.switchTo(created);
     final formattedWallet = await shareCurrentBook(password: effectiveSecret);
+    await _saveMemberName(memberName);
     final current = await books.byId(created.id) ?? created;
     return (
       book: current.copyWith(kind: BookKind.virtual),
@@ -199,12 +201,25 @@ class SharedBookService {
   }
 
   /// Joins a virtual book from the one key its owner shared.
-  Future<LedgerBook> joinVirtualBook({required String key}) async {
+  Future<LedgerBook> joinVirtualBook({
+    required String key,
+    String? memberName,
+  }) async {
     final parts = BookKeyCodec.decode(key);
     return joinBook(
       walletIdInput: parts.formattedWalletId,
       password: parts.secret,
+      memberName: memberName,
     );
+  }
+
+  /// Stores this phone's display name for the currently open book, when the
+  /// user entered one while creating/joining it. Empty means "no name":
+  /// transactions keep a null creator instead of a blank one.
+  Future<void> _saveMemberName(String? memberName) async {
+    final clean = memberName?.trim() ?? '';
+    if (clean.isEmpty) return;
+    await _settings.set(AppConstants.settingVirtualMemberName, clean);
   }
 
   /// The one-string key for any virtual book known on this phone, even when
@@ -275,6 +290,7 @@ class SharedBookService {
   Future<LedgerBook> joinBook({
     required String walletIdInput,
     required String password,
+    String? memberName,
   }) async {
     final wallet = SyncIds.normalizeWalletId(walletIdInput);
     if (wallet == null) {
@@ -319,6 +335,7 @@ class SharedBookService {
     });
     await _writeSecret(_secretKey(wallet), password);
     await books.setWalletId(book.id, wallet);
+    await _saveMemberName(memberName);
     try {
       await syncNow();
     } catch (_) {
@@ -339,12 +356,13 @@ class SharedBookService {
     final db = await _database.database;
     await db.delete(
       'settings',
-      where: 'setting_key IN (?, ?, ?, ?)',
+      where: 'setting_key IN (?, ?, ?, ?, ?)',
       whereArgs: [
         AppConstants.settingSyncWalletId,
         AppConstants.settingSyncEnabled,
         AppConstants.settingSyncSalt,
         AppConstants.settingSyncLastSyncedAt,
+        AppConstants.settingVirtualMemberName,
       ],
     );
     if (current.walletId != null) {
@@ -707,6 +725,7 @@ class SharedBookService {
       'original_amount_minor': payload['originalAmountMinor'],
       'currency_rate_micro': payload['currencyRateMicro'],
       'sync_id': record.syncId,
+      'created_by': payload['createdBy'],
       'deleted_at': payload['deletedAt'],
       'created_at': payload['createdAt'],
       'updated_at': payload['updatedAt'],
@@ -833,6 +852,7 @@ class SharedBookService {
         'currencyCode': row['currency_code'],
         'originalAmountMinor': row['original_amount_minor'],
         'currencyRateMicro': row['currency_rate_micro'],
+        'createdBy': row['created_by'],
         'deletedAt': row['deleted_at'],
         'createdAt': row['created_at'],
         'updatedAt': row['updated_at'],

@@ -236,6 +236,12 @@ class _TransactionDetailScreenState
                       AppDate.isoTime(transaction.createdAt),
                     ),
                   ),
+                  if (transaction.hasCreator)
+                    DetailRow(
+                      label: 'Created by',
+                      icon: Icons.person_outline_rounded,
+                      value: transaction.createdBy!.trim(),
+                    ),
                   if (transaction.syncId != null &&
                       transaction.syncId!.trim().isNotEmpty)
                     DetailRow(
