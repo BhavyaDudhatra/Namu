@@ -57,8 +57,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `0036fe80210ea2b59cca25b6fca620a230380b26` (`feat: multiple virtual books entry points + entity creator names (44)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 43 - Rebuilt release APKs after Batch 42
 
