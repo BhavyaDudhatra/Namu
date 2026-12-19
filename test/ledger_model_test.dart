@@ -9,6 +9,11 @@ void main() {
   group('Money', () {
     test('formats INR with Indian digit grouping', () {
       expect(Money.format(10000000), contains('1,00,000.00'));
+      expect(Money.format(10000000), contains('\u20B9'));
+      expect(
+        Money.format(-10000000, showSign: true),
+        contains('-\u20B91,00,000.00'),
+      );
       expect(Money.format(123456789, showSign: true), contains('12,34,567.89'));
       expect(Money.format(0), contains('0.00'));
     });

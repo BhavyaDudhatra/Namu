@@ -20,6 +20,7 @@ class RecurringRule {
     this.description,
     this.location,
     this.isRecoverable = true,
+    this.isRepayable = false,
     this.categoryId,
     this.categoryName,
     this.tagIds = const [],
@@ -46,6 +47,7 @@ class RecurringRule {
   final String? description;
   final String? location;
   final bool isRecoverable;
+  final bool isRepayable;
   final int? categoryId;
   final String? categoryName;
   final List<int> tagIds;
@@ -84,6 +86,7 @@ class RecurringRule {
     'description': description,
     'location': location,
     'is_recoverable': isRecoverable ? 1 : 0,
+    'is_repayable': isRepayable ? 1 : 0,
     'category_id': categoryId,
     'last_generated_date': lastGeneratedDate == null
         ? null
@@ -116,6 +119,7 @@ class RecurringRule {
       description: map['description'] as String?,
       location: map['location'] as String?,
       isRecoverable: ((map['is_recoverable'] as num?)?.toInt() ?? 1) == 1,
+      isRepayable: ((map['is_repayable'] as num?)?.toInt() ?? 0) == 1,
       categoryId: (map['category_id'] as num?)?.toInt(),
       categoryName: map['category_name'] as String?,
       tagIds: tagIds,

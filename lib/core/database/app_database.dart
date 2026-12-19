@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../constants/app_constants.dart';
+import '../utils/sync_ids.dart';
 
 /// Owns the single SQLite connection for the app.
 ///
@@ -43,12 +44,23 @@ class AppDatabase {
     await database;
   }
 
+  /// Switches the live connection to another book's database file.
+  /// Existing books keep their own files untouched.
+  Future<void> switchToBookFile(String fileName) async {
+    final databasesPath = await getDatabasesPath();
+    final path = p.join(databasesPath, fileName);
+    if (_path == path && _database != null) return;
+    await close();
+    _path = path;
+    await database;
+  }
+
   Future<Database> _open() async {
     final existing = _database;
     if (existing != null) return existing;
 
     final databasesPath = await getDatabasesPath();
-    _path = p.join(databasesPath, AppConstants.databaseName);
+    _path ??= p.join(databasesPath, AppConstants.databaseName);
 
     _database = await openDatabase(
       _path!,
@@ -91,8 +103,35 @@ class AppDatabase {
         credit_limit_paise INTEGER
           CHECK (credit_limit_paise IS NULL OR credit_limit_paise >= 0),
         is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        -- Stable cross-device identity for shared-book sync (NULL on very
+        -- old rows until the v14 backfill assigns one).
+        sync_id TEXT,
+        group_id INTEGER REFERENCES entity_groups (id)
+          ON UPDATE CASCADE ON DELETE SET NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE entity_groups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        color_value INTEGER,
+        created_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE entity_phones (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        entity_id INTEGER NOT NULL,
+        phone TEXT NOT NULL,
+        label TEXT,
+        position INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(entity_id, phone),
+        FOREIGN KEY (entity_id) REFERENCES entities (id)
+          ON UPDATE CASCADE ON DELETE CASCADE
       )
     ''');
 
@@ -138,10 +177,26 @@ class AppDatabase {
         location TEXT,
         -- For sent money: 1 = expected back (affects balance), 0 = gift/expense (no balance).
         is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0, 1)),
+        -- For received money: 1 = borrowed money that must be repaid, 0 = ordinary income.
+        is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0, 1)),
         due_date TEXT,
         expected_return_date TEXT,
         -- Optional organization. Deleting a category clears this reference.
         category_id INTEGER,
+        -- Trash: NULL = live. Non-null timestamps move the row to trash
+        -- without deleting its allocations or attachment files.
+        deleted_at TEXT,
+        -- Multi-currency: amount_paise is always canonical INR paise.
+        -- Foreign entries also keep the original amount + rate snapshot.
+        currency_code TEXT NOT NULL DEFAULT 'INR',
+        original_amount_minor INTEGER,
+        currency_rate_micro INTEGER,
+        -- Stable cross-device Transaction ID for shared-book sync. This is
+        -- the global identity; the integer id above stays a local key.
+        sync_id TEXT,
+        -- Virtual-book member name of the user who created this entry on
+        -- their phone (null in personal books and older rows).
+        created_by TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY (entity_id) REFERENCES entities (id)
@@ -226,6 +281,20 @@ class AppDatabase {
     ''');
 
     await db.execute('''
+      CREATE TABLE payable_allocations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        payable_transaction_id INTEGER NOT NULL,
+        repayment_transaction_id INTEGER NOT NULL,
+        allocated_amount_paise INTEGER NOT NULL CHECK (allocated_amount_paise > 0),
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (payable_transaction_id) REFERENCES transactions (id)
+          ON UPDATE CASCADE ON DELETE CASCADE,
+        FOREIGN KEY (repayment_transaction_id) REFERENCES transactions (id)
+          ON UPDATE CASCADE ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
       CREATE TABLE recurring_rules (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         entity_id INTEGER NOT NULL,
@@ -242,6 +311,7 @@ class AppDatabase {
         description TEXT,
         location TEXT,
         is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0,1)),
+        is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0,1)),
         category_id INTEGER,
         last_generated_date TEXT,
         created_at TEXT NOT NULL,
@@ -288,6 +358,7 @@ class AppDatabase {
         description TEXT,
         location TEXT,
         is_recoverable INTEGER NOT NULL DEFAULT 1 CHECK (is_recoverable IN (0,1)),
+        is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0,1)),
         due_date TEXT,
         expected_return_date TEXT,
         category_id INTEGER,
@@ -308,6 +379,34 @@ class AppDatabase {
       )
     ''');
 
+    await db.execute('''
+      CREATE TABLE quick_spends (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        description TEXT NOT NULL,
+        icon_name TEXT NOT NULL DEFAULT 'payments',
+        amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (amount_paise >= 0),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        is_deleted INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE sync_tombstones (
+        sync_id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL CHECK (kind IN ('entity', 'transaction')),
+        updated_at TEXT NOT NULL
+      )
+    ''');
+
+    await db.execute(
+      'CREATE UNIQUE INDEX idx_entities_sync_id ON entities (sync_id)',
+    );
+    await db.execute(
+      'CREATE UNIQUE INDEX idx_transactions_sync_id ON transactions (sync_id)',
+    );
     await db.execute('CREATE INDEX idx_entities_type ON entities (type)');
     await db.execute('CREATE INDEX idx_entities_name ON entities (name)');
     await db.execute(
@@ -315,6 +414,10 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_entities_credit_limit ON entities (credit_limit_paise)',
+    );
+    await db.execute('CREATE INDEX idx_entities_group ON entities (group_id)');
+    await db.execute(
+      'CREATE INDEX idx_entity_phones_entity ON entity_phones (entity_id)',
     );
     await db.execute(
       'CREATE INDEX idx_transactions_entity ON transactions (entity_id)',
@@ -333,6 +436,15 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_transactions_expected_return_date ON transactions (expected_return_date)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_transactions_repayable ON transactions (is_repayable)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_transactions_deleted ON transactions (deleted_at)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_transactions_currency ON transactions (currency_code)',
     );
     await db.execute(
       'CREATE INDEX idx_transactions_category ON transactions (category_id)',
@@ -357,6 +469,12 @@ class AppDatabase {
       'CREATE INDEX idx_alloc_receive ON receivable_allocations (receive_transaction_id)',
     );
     await db.execute(
+      'CREATE INDEX idx_payable_alloc_payable ON payable_allocations (payable_transaction_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_payable_alloc_repayment ON payable_allocations (repayment_transaction_id)',
+    );
+    await db.execute(
       'CREATE INDEX idx_recurring_rules_next ON recurring_rules (status, next_due_date)',
     );
     await db.execute(
@@ -373,6 +491,9 @@ class AppDatabase {
     );
     await db.execute(
       'CREATE INDEX idx_template_tags_tag ON template_tags (tag_id)',
+    );
+    await db.execute(
+      'CREATE INDEX idx_quick_spends_active ON quick_spends (is_deleted, sort_order)',
     );
 
     await _seedDefaults(db);
@@ -398,6 +519,25 @@ class AppDatabase {
       'name': '',
       'created_at': DateTime.now().toUtc().toIso8601String(),
     });
+    await seedEntityGroups(db);
+  }
+
+  /// Preset entity groups, inserted idempotently by name.
+  static Future<void> seedEntityGroups(DatabaseExecutor db) async {
+    const presets = <String, int>{
+      'Family': 0xFF0E7C66,
+      'Friends': 0xFF3478B8,
+      'Customers': 0xFFC9A227,
+      'Suppliers': 0xFFB84F38,
+    };
+    final now = DateTime.now().toUtc().toIso8601String();
+    for (final entry in presets.entries) {
+      await db.insert('entity_groups', {
+        'name': entry.key,
+        'color_value': entry.value,
+        'created_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    }
   }
 
   /// Sequential schema migrations. Every future version gets one case.
@@ -618,11 +758,267 @@ class AppDatabase {
             'CREATE INDEX IF NOT EXISTS idx_template_tags_tag ON template_tags (tag_id)',
           );
           break;
+        case 9:
+          // Financial obligations are additive: existing receives become
+          // non-repayable (the default) and are never inferred to be loans.
+          // Existing sends keep their stored recoverable flag untouched.
+          // Guards keep partial/legacy test schemas and interrupted upgrades
+          // from failing on a repeated or absent optional table.
+          if (await _tableExists(db, 'transactions') &&
+              !await _columnExists(db, 'transactions', 'is_repayable')) {
+            await db.execute(
+              "ALTER TABLE transactions ADD COLUMN is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0, 1))",
+            );
+          }
+          if (await _tableExists(db, 'transaction_templates') &&
+              !await _columnExists(
+                db,
+                'transaction_templates',
+                'is_repayable',
+              )) {
+            await db.execute(
+              "ALTER TABLE transaction_templates ADD COLUMN is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0,1))",
+            );
+          }
+          if (await _tableExists(db, 'recurring_rules') &&
+              !await _columnExists(db, 'recurring_rules', 'is_repayable')) {
+            await db.execute(
+              "ALTER TABLE recurring_rules ADD COLUMN is_repayable INTEGER NOT NULL DEFAULT 0 CHECK (is_repayable IN (0,1))",
+            );
+          }
+          if (await _tableExists(db, 'transactions')) {
+            await db.execute('''
+              CREATE TABLE IF NOT EXISTS payable_allocations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                payable_transaction_id INTEGER NOT NULL,
+                repayment_transaction_id INTEGER NOT NULL,
+                allocated_amount_paise INTEGER NOT NULL CHECK (allocated_amount_paise > 0),
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (payable_transaction_id) REFERENCES transactions (id)
+                  ON UPDATE CASCADE ON DELETE CASCADE,
+                FOREIGN KEY (repayment_transaction_id) REFERENCES transactions (id)
+                  ON UPDATE CASCADE ON DELETE CASCADE
+              )
+            ''');
+            if (await _columnExists(db, 'transactions', 'is_repayable')) {
+              await db.execute(
+                'CREATE INDEX IF NOT EXISTS idx_transactions_repayable '
+                'ON transactions (is_repayable)',
+              );
+            }
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_payable_alloc_payable '
+              'ON payable_allocations (payable_transaction_id)',
+            );
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_payable_alloc_repayment '
+              'ON payable_allocations (repayment_transaction_id)',
+            );
+          }
+          break;
+        case 10:
+          // Trash is additive: every existing row stays live (deleted_at NULL).
+          if (await _tableExists(db, 'transactions') &&
+              !await _columnExists(db, 'transactions', 'deleted_at')) {
+            await db.execute(
+              'ALTER TABLE transactions ADD COLUMN deleted_at TEXT',
+            );
+          }
+          if (await _tableExists(db, 'transactions')) {
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_transactions_deleted '
+              'ON transactions (deleted_at)',
+            );
+          }
+          break;
+        case 11:
+          // Multi-currency is additive: existing rows are INR with a null
+          // original amount/rate, so every balance is unchanged.
+          if (await _tableExists(db, 'transactions') &&
+              !await _columnExists(db, 'transactions', 'currency_code')) {
+            await db.execute(
+              "ALTER TABLE transactions ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'INR'",
+            );
+            await db.execute(
+              'ALTER TABLE transactions ADD COLUMN original_amount_minor INTEGER',
+            );
+            await db.execute(
+              'ALTER TABLE transactions ADD COLUMN currency_rate_micro INTEGER',
+            );
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_transactions_currency '
+              'ON transactions (currency_code)',
+            );
+          }
+          break;
+        case 12:
+          // Entity groups + multiple phones are additive. Existing phones
+          // stay in the primary column and are mirrored into entity_phones.
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS entity_groups (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              color_value INTEGER,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          if (await _tableExists(db, 'entities') &&
+              !await _columnExists(db, 'entities', 'group_id')) {
+            await db.execute(
+              'ALTER TABLE entities ADD COLUMN group_id INTEGER '
+              'REFERENCES entity_groups (id) ON UPDATE CASCADE ON DELETE SET NULL',
+            );
+          }
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS entity_phones (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              entity_id INTEGER NOT NULL,
+              phone TEXT NOT NULL,
+              label TEXT,
+              position INTEGER NOT NULL DEFAULT 0,
+              UNIQUE(entity_id, phone),
+              FOREIGN KEY (entity_id) REFERENCES entities (id)
+                ON UPDATE CASCADE ON DELETE CASCADE
+            )
+          ''');
+          if (await _tableExists(db, 'entities') &&
+              await _columnExists(db, 'entities', 'group_id')) {
+            await db.execute(
+              'CREATE INDEX IF NOT EXISTS idx_entities_group '
+              'ON entities (group_id)',
+            );
+          }
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_entity_phones_entity '
+            'ON entity_phones (entity_id)',
+          );
+          await seedEntityGroups(db);
+          if (await _tableExists(db, 'entities')) {
+            await db.execute('''
+              INSERT OR IGNORE INTO entity_phones (entity_id, phone, position)
+              SELECT id, phone, 0 FROM entities
+              WHERE phone IS NOT NULL AND TRIM(phone) != ''
+            ''');
+          }
+          break;
+        case 13:
+          // Sync identity is additive: every existing row keeps its local id
+          // and receives a fresh random sync_id, so balances and history are
+          // completely unchanged. Permanent deletions after this version are
+          // remembered in sync_tombstones so other devices learn of them.
+          for (final table in const ['entities', 'transactions']) {
+            if (await _tableExists(db, table) &&
+                !await _columnExists(db, table, 'sync_id')) {
+              await db.execute('ALTER TABLE $table ADD COLUMN sync_id TEXT');
+            }
+            if (await _tableExists(db, table)) {
+              final missing = await db.query(
+                table,
+                columns: ['id'],
+                where: 'sync_id IS NULL',
+              );
+              for (final row in missing) {
+                await db.update(
+                  table,
+                  {'sync_id': SyncIds.newSyncId()},
+                  where: 'id = ?',
+                  whereArgs: [row['id']],
+                );
+              }
+              await db.execute(
+                'CREATE UNIQUE INDEX IF NOT EXISTS idx_${table}_sync_id '
+                'ON $table (sync_id)',
+              );
+            }
+          }
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS sync_tombstones (
+              sync_id TEXT PRIMARY KEY,
+              kind TEXT NOT NULL CHECK (kind IN ('entity', 'transaction')),
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          break;
+        case 14:
+          // Additive: quick spends are preferences, not ledger rows. Existing
+          // books keep every transaction and gain an empty table; the built-in
+          // presets are seeded idempotently on first repository use.
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS quick_spends (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              label TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              description TEXT NOT NULL,
+              icon_name TEXT NOT NULL DEFAULT 'payments',
+              amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (amount_paise >= 0),
+              sort_order INTEGER NOT NULL DEFAULT 0,
+              is_deleted INTEGER NOT NULL DEFAULT 0 CHECK (is_deleted IN (0, 1)),
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_quick_spends_active '
+            'ON quick_spends (is_deleted, sort_order)',
+          );
+          break;
+        case 15:
+          // Additive: remember which virtual-book member created each entry.
+          // Existing rows keep NULL (unknown creator) and stay untouched.
+          // Guarded so a database that already gained the column (e.g. one
+          // created by a newer schema but marked with an older version)
+          // upgrades cleanly instead of failing on a duplicate column.
+          final columns = await db.rawQuery('PRAGMA table_info(transactions)');
+          if (columns.isNotEmpty &&
+              !columns.any((column) => column['name'] == 'created_by')) {
+            await db.execute(
+              'ALTER TABLE transactions ADD COLUMN created_by TEXT',
+            );
+          }
+          break;
         default:
           break;
       }
       version++;
     }
+  }
+
+  /// Remembers a permanent deletion so shared-book sync can propagate it to
+  /// other devices (a hard-deleted row would otherwise just silently vanish
+  /// locally). No-op when the table is absent (very old test schemas).
+  static Future<void> recordTombstone(
+    DatabaseExecutor db,
+    String syncId,
+    String kind,
+    String updatedAtIso,
+  ) async {
+    if (syncId.trim().isEmpty) return;
+    final exists = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' "
+      "AND name = 'sync_tombstones'",
+    );
+    if (exists.isEmpty) return;
+    await db.insert('sync_tombstones', {
+      'sync_id': syncId,
+      'kind': kind,
+      'updated_at': updatedAtIso,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  static Future<bool> _tableExists(DatabaseExecutor db, String table) async {
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [table],
+    );
+    return rows.isNotEmpty;
+  }
+
+  static Future<bool> _columnExists(
+    DatabaseExecutor db,
+    String table,
+    String column,
+  ) async {
+    final rows = await db.rawQuery('PRAGMA table_info($table)');
+    return rows.any((row) => row['name'] == column);
   }
 
   Future<T> transaction<T>(Future<T> Function(Transaction txn) action) async {
@@ -637,11 +1033,15 @@ class AppDatabase {
   Future<void> clearAllData() async {
     final db = await database;
     await db.transaction((txn) async {
+      await txn.delete('sync_tombstones');
+      await txn.delete('entity_phones');
       await txn.delete('template_tags');
       await txn.delete('transaction_templates');
+      await txn.delete('quick_spends');
       await txn.delete('recurring_occurrences');
       await txn.delete('recurring_rule_tags');
       await txn.delete('recurring_rules');
+      await txn.delete('payable_allocations');
       await txn.delete('receivable_allocations');
       await txn.delete('transaction_tags');
       await txn.delete('attachments');
@@ -651,6 +1051,7 @@ class AppDatabase {
       await txn.delete('categories');
       await txn.delete('payment_modes');
       await txn.delete('entities');
+      await txn.delete('entity_groups');
       await txn.delete('activity_logs');
       await txn.delete('settings');
       await txn.delete('profiles');
@@ -671,7 +1072,7 @@ class AppDatabase {
   Future<void> deleteDatabaseFile() async {
     await close();
     final databasesPath = await getDatabasesPath();
-    final path = p.join(databasesPath, AppConstants.databaseName);
+    final path = _path ?? p.join(databasesPath, AppConstants.databaseName);
     await deleteDatabase(path);
     _path = path;
     await database;

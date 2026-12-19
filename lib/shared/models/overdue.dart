@@ -1,5 +1,20 @@
 import 'enums.dart';
 
+/// Direction of an explicit money obligation.
+enum ObligationDirection { receivable, payable }
+
+extension ObligationDirectionX on ObligationDirection {
+  String get label => switch (this) {
+    ObligationDirection.receivable => 'Receivable',
+    ObligationDirection.payable => 'Payable',
+  };
+
+  String get shortLabel => switch (this) {
+    ObligationDirection.receivable => 'To get back',
+    ObligationDirection.payable => 'To repay',
+  };
+}
+
 /// Age of a still-unpaid recoverable amount, measured from its effective due
 /// date. The effective due date is `due_date`, falling back to the existing
 /// `expected_return_date` only when `due_date` is absent.
@@ -76,6 +91,7 @@ class RecoverableExposure {
     required this.daysPastExpectedReturn,
     required this.agingBucket,
     required this.dueStatus,
+    this.direction = ObligationDirection.receivable,
   });
 
   final int id;
@@ -102,6 +118,13 @@ class RecoverableExposure {
   final AgingBucket agingBucket;
   final RecoverableDueStatus dueStatus;
 
+  /// Receivable exposures come from recoverable sends; payable exposures come
+  /// from repayable receives (borrowed money).
+  final ObligationDirection direction;
+
+  bool get isReceivable => direction == ObligationDirection.receivable;
+  bool get isPayable => direction == ObligationDirection.payable;
+
   bool get isOverdue => daysOverdue > 0;
   bool get isUpcoming => dueStatus == RecoverableDueStatus.upcoming;
   bool get expectedReturnPassed => daysPastExpectedReturn > 0;
@@ -117,13 +140,14 @@ class RecoverableExposure {
   }
 
   String get expectedReturnLabel {
+    final term = isPayable ? 'Expected repayment' : 'Expected return';
     final date = expectedReturnDate;
-    if (date == null) return 'No expected return date';
+    if (date == null) return 'No $term date';
     if (expectedReturnPassed) {
-      return 'Expected return passed $daysPastExpectedReturn '
+      return '$term passed $daysPastExpectedReturn '
           'day${daysPastExpectedReturn == 1 ? '' : 's'} ago';
     }
-    return 'Expected return ${_shortDate(date)}';
+    return '$term ${_shortDate(date)}';
   }
 
   static String _shortDate(DateTime value) =>
@@ -221,10 +245,35 @@ class EntityOverdueSummary {
 
   int get outstandingPaise => aging.totalPaise;
   int get overduePaise => aging.overduePaise;
+  int get overdueCount => aging.overdueCount;
+
+  List<RecoverableExposure> get receivableExposures =>
+      exposures.where((item) => item.isReceivable).toList();
+  List<RecoverableExposure> get payableExposures =>
+      exposures.where((item) => item.isPayable).toList();
+
+  int get receivableOutstandingPaise => receivableExposures.fold<int>(
+    0,
+    (sum, item) => sum + item.outstandingPaise,
+  );
+  int get payableOutstandingPaise =>
+      payableExposures.fold<int>(0, (sum, item) => sum + item.outstandingPaise);
+  int get receivableOverduePaise => receivableExposures
+      .where((item) => item.isOverdue)
+      .fold<int>(0, (sum, item) => sum + item.outstandingPaise);
+  int get payableOverduePaise => payableExposures
+      .where((item) => item.isOverdue)
+      .fold<int>(0, (sum, item) => sum + item.outstandingPaise);
+
   int get upcomingDuePaise => exposures
       .where((item) => item.isUpcoming)
       .fold(0, (sum, item) => sum + item.outstandingPaise);
-  int get overdueCount => aging.overdueCount;
+  int get receivableUpcomingDuePaise => receivableExposures
+      .where((item) => item.isUpcoming)
+      .fold<int>(0, (sum, item) => sum + item.outstandingPaise);
+  int get payableUpcomingDuePaise => payableExposures
+      .where((item) => item.isUpcoming)
+      .fold<int>(0, (sum, item) => sum + item.outstandingPaise);
 
   List<RecoverableExposure> get upcomingExpectedReturns =>
       exposures
@@ -249,15 +298,49 @@ class OverdueSummary {
   final AgingSummary aging;
   final List<EntityOverdueSummary> entities;
 
-  int get totalRecoverableOutstandingPaise => aging.totalPaise;
+  List<RecoverableExposure> get receivableExposures =>
+      exposures.where((item) => item.isReceivable).toList();
+  List<RecoverableExposure> get payableExposures =>
+      exposures.where((item) => item.isPayable).toList();
+
+  int get totalRecoverableOutstandingPaise => receivableExposures.fold<int>(
+    0,
+    (sum, item) => sum + item.outstandingPaise,
+  );
+  int get totalPayableOutstandingPaise =>
+      payableExposures.fold<int>(0, (sum, item) => sum + item.outstandingPaise);
+
+  /// Combined overdue across receivables and payables.
   int get totalOverduePaise => aging.overduePaise;
+  int get receivableOverduePaise => receivableExposures
+      .where((item) => item.isOverdue)
+      .fold<int>(0, (sum, item) => sum + item.outstandingPaise);
+  int get payableOverduePaise => payableExposures
+      .where((item) => item.isOverdue)
+      .fold<int>(0, (sum, item) => sum + item.outstandingPaise);
+
   int get overdueTransactionCount => aging.overdueCount;
+  int get receivableOverdueTransactionCount =>
+      receivableExposures.where((item) => item.isOverdue).length;
+  int get payableOverdueTransactionCount =>
+      payableExposures.where((item) => item.isOverdue).length;
+
   int get overdueEntityCount =>
       entities.where((entity) => entity.overduePaise > 0).length;
+  int get receivableOverdueEntityCount =>
+      entities.where((entity) => entity.receivableOverduePaise > 0).length;
+  int get payableOverdueEntityCount =>
+      entities.where((entity) => entity.payableOverduePaise > 0).length;
 
   int get upcomingDuePaise => exposures
       .where((item) => item.isUpcoming)
       .fold(0, (sum, item) => sum + item.outstandingPaise);
+  int get receivableUpcomingDuePaise => receivableExposures
+      .where((item) => item.isUpcoming)
+      .fold<int>(0, (sum, item) => sum + item.outstandingPaise);
+  int get payableUpcomingDuePaise => payableExposures
+      .where((item) => item.isUpcoming)
+      .fold<int>(0, (sum, item) => sum + item.outstandingPaise);
 
   RecoverableExposure? get oldestOverdue {
     final items = overdue.toList()
@@ -317,6 +400,7 @@ class OverdueFilter {
     this.dueFilter = OverdueDueFilter.all,
     this.minOutstandingPaise,
     this.maxOutstandingPaise,
+    this.direction,
     this.sort = OverdueSort.oldestOverdue,
   });
 
@@ -328,6 +412,7 @@ class OverdueFilter {
   final OverdueDueFilter dueFilter;
   final int? minOutstandingPaise;
   final int? maxOutstandingPaise;
+  final ObligationDirection? direction;
   final OverdueSort sort;
 
   int get activeCount {
@@ -339,6 +424,7 @@ class OverdueFilter {
     if (dueFilter != OverdueDueFilter.all) count++;
     if (minOutstandingPaise != null) count++;
     if (maxOutstandingPaise != null) count++;
+    if (direction != null) count++;
     if (sort != OverdueSort.oldestOverdue) count++;
     return count;
   }
@@ -352,6 +438,7 @@ class OverdueFilter {
     OverdueDueFilter? dueFilter,
     Object? minOutstandingPaise = _unset,
     Object? maxOutstandingPaise = _unset,
+    Object? direction = _unset,
     OverdueSort? sort,
   }) {
     return OverdueFilter(
@@ -373,6 +460,9 @@ class OverdueFilter {
       maxOutstandingPaise: identical(maxOutstandingPaise, _unset)
           ? this.maxOutstandingPaise
           : maxOutstandingPaise as int?,
+      direction: identical(direction, _unset)
+          ? this.direction
+          : direction as ObligationDirection?,
       sort: sort ?? this.sort,
     );
   }
@@ -388,6 +478,7 @@ class OverdueFilter {
         other.dueFilter == dueFilter &&
         other.minOutstandingPaise == minOutstandingPaise &&
         other.maxOutstandingPaise == maxOutstandingPaise &&
+        other.direction == direction &&
         other.sort == sort;
   }
 
@@ -401,6 +492,7 @@ class OverdueFilter {
     dueFilter,
     minOutstandingPaise,
     maxOutstandingPaise,
+    direction,
     sort,
   );
 }

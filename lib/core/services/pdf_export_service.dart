@@ -84,7 +84,7 @@ class PdfExportService {
             children: [
               pw.Expanded(
                 child: _outstandingBox(
-                  'Receivables — to get',
+                  'Receivables — lent, to get back',
                   Money.format(report.totalReceivablesPaise),
                   report.receivables.length,
                   _receive,
@@ -93,7 +93,7 @@ class PdfExportService {
               pw.SizedBox(width: 10),
               pw.Expanded(
                 child: _outstandingBox(
-                  'Payables — to give',
+                  'Payables — borrowed, to repay',
                   Money.format(report.totalPayablesPaise),
                   report.payables.length,
                   _send,
@@ -128,7 +128,14 @@ class PdfExportService {
   static Future<Uint8List> buildEntityPdf({
     required EntityLedger ledger,
     required List<LedgerTransaction> transactions,
+    String? periodLabel,
   }) async {
+    final periodSent = transactions
+        .where((t) => t.isSend)
+        .fold<int>(0, (sum, t) => sum + t.amountPaise);
+    final periodReceived = transactions
+        .where((t) => !t.isSend)
+        .fold<int>(0, (sum, t) => sum + t.amountPaise);
     await _ensureFonts();
     final entity = ledger.entity;
     final document = pw.Document(
@@ -148,7 +155,8 @@ class PdfExportService {
             title: entity.displayName,
             subtitle:
                 '${entity.type.label} account statement · '
-                '${entity.isArchived ? 'Archived' : 'Active'}',
+                '${entity.isArchived ? 'Archived' : 'Active'}'
+                '${periodLabel == null ? '' : ' · $periodLabel'}',
             meta: 'Generated ${_dateTime(DateTime.now())}',
           ),
           pw.SizedBox(height: 16),
@@ -226,6 +234,20 @@ class PdfExportService {
                             fontSize: 8,
                           ),
                         ),
+                        pw.Text(
+                          'Receivable due: ${Money.format(ledger.recoverablePrincipalOutstandingPaise)}',
+                          style: const pw.TextStyle(
+                            color: PdfColor.fromInt(0xFFDDF1E8),
+                            fontSize: 8,
+                          ),
+                        ),
+                        pw.Text(
+                          'Payable due: ${Money.format(ledger.payableOutstandingPaise)}',
+                          style: const pw.TextStyle(
+                            color: PdfColor.fromInt(0xFFDDF1E8),
+                            fontSize: 8,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -235,12 +257,17 @@ class PdfExportService {
           ),
           pw.SizedBox(height: 18),
           _sectionHeading(
-            'Transaction history (${ledger.transactionCount} entries)',
+            periodLabel == null
+                ? 'Transaction history (${ledger.transactionCount} entries)'
+                : 'Transactions in period ($periodLabel)',
           ),
           pw.SizedBox(height: 8),
           _transactionsTable(transactions),
           pw.SizedBox(height: 12),
-          _totalsRow(ledger.totalSentPaise, ledger.totalReceivedPaise),
+          _totalsRow(
+            periodLabel == null ? ledger.totalSentPaise : periodSent,
+            periodLabel == null ? ledger.totalReceivedPaise : periodReceived,
+          ),
           pw.SizedBox(height: 10),
           pw.Align(
             alignment: pw.Alignment.centerRight,
@@ -509,13 +536,24 @@ class PdfExportService {
             t.time,
             t.entityName,
             t.type.label,
+            t.obligationLabel,
             t.paymentModeLabel,
+            t.currencyCode,
             Money.format(t.amountPaise),
           ],
         )
         .toList();
     return pw.TableHelper.fromTextArray(
-      headers: const ['Date', 'Time', 'Entity', 'Type', 'Mode', 'Amount'],
+      headers: const [
+        'Date',
+        'Time',
+        'Entity',
+        'Type',
+        'Obligation',
+        'Mode',
+        'Ccy',
+        'Amount (INR)',
+      ],
       data: rows,
       border: pw.TableBorder.all(color: _line, width: 0.5),
       headerDecoration: const pw.BoxDecoration(color: _emerald),
@@ -533,15 +571,19 @@ class PdfExportService {
         2: pw.Alignment.centerLeft,
         3: pw.Alignment.centerLeft,
         4: pw.Alignment.centerLeft,
-        5: pw.Alignment.centerRight,
+        5: pw.Alignment.centerLeft,
+        6: pw.Alignment.centerLeft,
+        7: pw.Alignment.centerRight,
       },
       columnWidths: {
-        0: const pw.FlexColumnWidth(1.3),
-        1: const pw.FlexColumnWidth(0.9),
-        2: const pw.FlexColumnWidth(2.4),
-        3: const pw.FlexColumnWidth(1),
-        4: const pw.FlexColumnWidth(1.4),
-        5: const pw.FlexColumnWidth(1.6),
+        0: const pw.FlexColumnWidth(1.1),
+        1: const pw.FlexColumnWidth(0.7),
+        2: const pw.FlexColumnWidth(1.9),
+        3: const pw.FlexColumnWidth(0.8),
+        4: const pw.FlexColumnWidth(1.3),
+        5: const pw.FlexColumnWidth(1.0),
+        6: const pw.FlexColumnWidth(0.6),
+        7: const pw.FlexColumnWidth(1.3),
       },
       oddRowDecoration: const pw.BoxDecoration(color: _surface),
     );
@@ -597,18 +639,32 @@ class PdfExportService {
 
   static pw.Widget _outstandingTable(List<EntityLedger> ledgers) {
     final rows = ledgers
-        .where((ledger) => ledger.outstandingPaise != 0)
+        .where(
+          (ledger) =>
+              ledger.outstandingPaise != 0 ||
+              ledger.recoverablePrincipalOutstandingPaise > 0 ||
+              ledger.payableOutstandingPaise > 0,
+        )
         .map(
           (ledger) => [
             ledger.entity.displayName,
             ledger.entity.type.label,
+            Money.format(ledger.recoverablePrincipalOutstandingPaise),
+            Money.format(ledger.payableOutstandingPaise),
             Money.format(ledger.outstandingPaise.abs()),
             ledger.status.label,
           ],
         )
         .toList();
     return pw.TableHelper.fromTextArray(
-      headers: const ['Entity', 'Type', 'Amount', 'Status'],
+      headers: const [
+        'Entity',
+        'Type',
+        'Receivable',
+        'Payable',
+        'Net',
+        'Status',
+      ],
       data: rows,
       border: pw.TableBorder.all(color: _line, width: 0.5),
       headerDecoration: const pw.BoxDecoration(color: _surface),

@@ -1,29 +1,43 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/database/app_database.dart';
+import '../../core/services/contact_picker_service.dart';
 import '../../core/services/finance_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/services/security_service.dart';
 import '../../features/activity/data/activity_log_repository.dart';
+import '../../features/books/data/books_repository.dart';
 import '../../features/dashboard/data/dashboard_repository.dart';
+import '../../features/dashboard/data/quick_spend_repository.dart';
+import '../../features/dashboard/data/quick_spends.dart';
+import '../../features/entities/data/contact_import_repository.dart';
 import '../../features/entities/data/entity_repository.dart';
 import '../../features/reminders/data/reminder_repository.dart';
 import '../../features/reports/data/overdue_repository.dart';
 import '../../features/reports/data/report_repository.dart';
+import '../../features/search/data/global_search_repository.dart';
 import '../../features/settings/data/settings_repository.dart';
+import '../../features/sync/data/firestore_sync_backend.dart';
+import '../../features/sync/data/shared_book_service.dart';
 import '../../features/transactions/data/transaction_repository.dart';
 import '../../features/transactions/data/organization_repository.dart';
 import '../../features/transactions/data/payment_mode_repository.dart';
 import '../../features/transactions/data/recurring_repository.dart';
 import '../../features/transactions/data/settlement_repository.dart';
 import '../../features/transactions/data/template_repository.dart';
+import '../models/payable_allocation.dart';
 import '../models/receivable_allocation.dart';
 import '../models/recurring_rule.dart';
 import '../models/settlement_summary.dart';
 import '../models/app_settings.dart';
+import '../models/book.dart';
 import '../models/enums.dart';
 import '../models/filters.dart';
+import '../models/global_search.dart';
 import '../models/ledger_entity.dart';
 import '../models/ledger_transaction.dart';
 import '../models/overdue.dart';
@@ -46,23 +60,65 @@ final financeServiceProvider = Provider<FinanceService>(
   (ref) => FinanceService.instance,
 );
 
+final booksRepositoryProvider = Provider<BooksRepository>(
+  (ref) => BooksRepository(),
+);
+
+final booksProvider = FutureProvider<List<LedgerBook>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(booksRepositoryProvider).all();
+});
+
+final activeBookProvider = FutureProvider<LedgerBook>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(booksRepositoryProvider).activeBook();
+});
+
 final activityLogRepositoryProvider = Provider<ActivityLogRepository>(
   (ref) => ActivityLogRepository(ref.watch(appDatabaseProvider)),
 );
 
-final entityRepositoryProvider = Provider<EntityRepository>(
-  (ref) => EntityRepository(
-    ref.watch(appDatabaseProvider),
-    ref.watch(activityLogRepositoryProvider),
-  ),
+final Provider<EntityRepository> entityRepositoryProvider =
+    Provider<EntityRepository>((ref) {
+      final repository = EntityRepository(
+        ref.watch(appDatabaseProvider),
+        ref.watch(activityLogRepositoryProvider),
+      );
+      // Auto-sync best-effort after edits when the open book is shared. Read
+      // lazily at call time so provider construction order cannot cycle.
+      repository.onDataMutated = () {
+        unawaited(
+          Future<void>.microtask(
+            () => ref.read(sharedBookServiceProvider).trySyncQuietly(),
+          ),
+        );
+      };
+      return repository;
+    });
+
+final contactPickerServiceProvider = Provider<ContactPickerService>(
+  (ref) => ContactPickerService(),
 );
 
-final transactionRepositoryProvider = Provider<TransactionRepository>(
-  (ref) => TransactionRepository(
-    ref.watch(appDatabaseProvider),
-    ref.watch(activityLogRepositoryProvider),
-  ),
+final contactImportRepositoryProvider = Provider<ContactImportRepository>(
+  (ref) => ContactImportRepository(ref.watch(entityRepositoryProvider)),
 );
+
+final Provider<TransactionRepository> transactionRepositoryProvider =
+    Provider<TransactionRepository>((ref) {
+      final repository = TransactionRepository(
+        ref.watch(appDatabaseProvider),
+        ref.watch(activityLogRepositoryProvider),
+      );
+      repository.onDataMutated = () {
+        unawaited(
+          Future<void>.microtask(
+            () => ref.read(sharedBookServiceProvider).trySyncQuietly(),
+          ),
+        );
+      };
+      return repository;
+    });
 
 final organizationRepositoryProvider = Provider<OrganizationRepository>(
   (ref) => OrganizationRepository(
@@ -70,6 +126,22 @@ final organizationRepositoryProvider = Provider<OrganizationRepository>(
     ref.watch(activityLogRepositoryProvider),
   ),
 );
+
+/// Live shared-book sync (opt-in per book; see My books). Uses Firestore
+/// when configured, otherwise every operation reports "not configured" and
+/// the app keeps working fully offline.
+final Provider<SharedBookService> sharedBookServiceProvider =
+    Provider<SharedBookService>(
+      (ref) => SharedBookService(
+        database: ref.watch(appDatabaseProvider),
+        settings: ref.watch(settingsRepositoryProvider),
+        entities: ref.watch(entityRepositoryProvider),
+        transactions: ref.watch(transactionRepositoryProvider),
+        organization: ref.watch(organizationRepositoryProvider),
+        books: ref.watch(booksRepositoryProvider),
+        backend: FirestoreSyncBackend(),
+      ),
+    );
 
 final paymentModeRepositoryProvider = Provider<PaymentModeRepository>(
   (ref) => PaymentModeRepository(
@@ -86,6 +158,14 @@ final recurringRepositoryProvider = Provider<RecurringRepository>(
   ),
 );
 
+final globalSearchRepositoryProvider = Provider<GlobalSearchRepository>(
+  (ref) => GlobalSearchRepository(
+    ref.watch(entityRepositoryProvider),
+    ref.watch(transactionRepositoryProvider),
+    ref.watch(templateRepositoryProvider),
+  ),
+);
+
 final templateRepositoryProvider = Provider<TemplateRepository>(
   (ref) => TemplateRepository(
     ref.watch(appDatabaseProvider),
@@ -93,6 +173,21 @@ final templateRepositoryProvider = Provider<TemplateRepository>(
     ref.watch(activityLogRepositoryProvider),
   ),
 );
+
+final quickSpendRepositoryProvider = Provider<QuickSpendRepository>(
+  (ref) => QuickSpendRepository(ref.watch(appDatabaseProvider)),
+);
+
+final quickSpendsProvider =
+    FutureProvider.family<List<QuickSpend>, QuickSpendListArgs>((
+      ref,
+      args,
+    ) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(quickSpendRepositoryProvider)
+          .all(query: args.query, sort: args.sort);
+    });
 
 final settlementRepositoryProvider = Provider<SettlementRepository>(
   (ref) => SettlementRepository(
@@ -158,6 +253,15 @@ final appSettingsProvider =
       AppSettingsNotifier.new,
     );
 
+final pinProfilesProvider = FutureProvider<List<PinProfile>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  try {
+    return await SecurityService.instance.profiles();
+  } catch (_) {
+    return const [];
+  }
+});
+
 class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
   @override
   Future<AppSettings> build() async {
@@ -180,6 +284,17 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
       lastBackupAt: DateTime.tryParse(
         values[AppConstants.settingLastBackupAt] ?? '',
       ),
+      autoLocalBackupEnabled:
+          (values[AppConstants.settingAutoLocalBackup] ?? '0') == '1',
+      language: AppLanguage.fromCode(values[AppConstants.settingLanguage]),
+      lockTimeoutMinutes:
+          int.tryParse(values[AppConstants.settingLockTimeoutMinutes] ?? '') ??
+          0,
+      activePinProfileName:
+          (values[AppConstants.settingActivePinProfile]?.trim().isNotEmpty ==
+              true)
+          ? values[AppConstants.settingActivePinProfile]
+          : null,
     );
   }
 
@@ -257,7 +372,31 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
     ref.read(appLockProvider.notifier).unlock();
   }
 
-  Future<bool> verifyPin(String pin) => SecurityService.instance.verifyPin(pin);
+  Future<bool> verifyPin(String pin) async {
+    final profile = await SecurityService.instance.verifyPinProfile(pin);
+    if (profile != null) {
+      await setActivePinProfile(profile.name);
+    }
+    return profile != null;
+  }
+
+  Future<void> setActivePinProfile(String name) async {
+    final current = _current;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(activePinProfileName: name));
+    await ref
+        .read(settingsRepositoryProvider)
+        .set(AppConstants.settingActivePinProfile, name);
+  }
+
+  Future<void> setLockTimeoutMinutes(int minutes) async {
+    final current = _current;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(lockTimeoutMinutes: minutes));
+    await ref
+        .read(settingsRepositoryProvider)
+        .set(AppConstants.settingLockTimeoutMinutes, '$minutes');
+  }
 
   Future<void> changePin(String newPin) async {
     await SecurityService.instance.setPin(newPin);
@@ -279,6 +418,22 @@ class AppSettingsNotifier extends AsyncNotifier<AppSettings> {
       );
     }
     ref.read(appLockProvider.notifier).unlock();
+  }
+
+  Future<void> setLanguage(AppLanguage language) async {
+    final current = _current;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(language: language));
+    await ref.read(settingsRepositoryProvider).setLanguage(language.name);
+  }
+
+  Future<void> setAutoLocalBackupEnabled(bool enabled) async {
+    final current = _current;
+    if (current == null) return;
+    state = AsyncData(current.copyWith(autoLocalBackupEnabled: enabled));
+    await ref
+        .read(settingsRepositoryProvider)
+        .setAutoLocalBackupEnabled(enabled);
   }
 
   Future<void> markBackupCompleted() async {
@@ -392,22 +547,25 @@ class EntityListArgs {
     this.type,
     this.includeArchived = false,
     this.query = '',
+    this.groupId,
   });
 
   final EntityType? type;
   final bool includeArchived;
   final String query;
+  final int? groupId;
 
   @override
   bool operator ==(Object other) {
     return other is EntityListArgs &&
         other.type == type &&
         other.includeArchived == includeArchived &&
-        other.query == query;
+        other.query == query &&
+        other.groupId == groupId;
   }
 
   @override
-  int get hashCode => Object.hash(type, includeArchived, query);
+  int get hashCode => Object.hash(type, includeArchived, query, groupId);
 }
 
 final entityListProvider =
@@ -422,6 +580,7 @@ final entityListProvider =
             type: args.type,
             includeArchived: args.includeArchived,
             search: args.query,
+            groupId: args.groupId,
           );
     });
 
@@ -435,6 +594,11 @@ final allEntityLedgersProvider = FutureProvider<List<EntityLedger>>((
 final activeEntitiesProvider = FutureProvider<List<EntityLedger>>((ref) async {
   ref.watch(dataRevisionProvider);
   return ref.watch(entityRepositoryProvider).getLedgers(includeArchived: false);
+});
+
+final entityGroupsProvider = FutureProvider<List<EntityGroup>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(entityRepositoryProvider).groups();
 });
 
 final entityLedgerProvider = FutureProvider.family<EntityLedger?, int>((
@@ -560,6 +724,13 @@ final transactionProvider = FutureProvider.family<LedgerTransaction?, int>((
   return ref.watch(transactionRepositoryProvider).getById(id);
 });
 
+final deletedTransactionsProvider = FutureProvider<List<LedgerTransaction>>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(transactionRepositoryProvider).listDeleted();
+});
+
 final settlementSummaryProvider = FutureProvider.family<SettlementSummary, int>(
   (ref, recoverableSendId) async {
     ref.watch(dataRevisionProvider);
@@ -596,6 +767,51 @@ final outstandingRecoverableSendsProvider =
           .outstandingRecoverableSends(entityId);
     });
 
+final payableSummaryProvider =
+    FutureProvider.family<PayableSettlementSummary, int>((
+      ref,
+      payableTransactionId,
+    ) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(settlementRepositoryProvider)
+          .summaryForPayable(payableTransactionId);
+    });
+
+final repaymentSendSettlementProvider =
+    FutureProvider.family<
+      ({
+        int sentPaise,
+        int allocatedPaise,
+        int unallocatedPaise,
+        List<PayableAllocation> allocations,
+      }),
+      int
+    >((ref, sendId) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(settlementRepositoryProvider)
+          .summaryForRepaymentSend(sendId);
+    });
+
+final outstandingRepayableReceivesProvider =
+    FutureProvider.family<List<Map<String, Object?>>, int>((
+      ref,
+      entityId,
+    ) async {
+      ref.watch(dataRevisionProvider);
+      return ref
+          .watch(settlementRepositoryProvider)
+          .outstandingRepayableReceives(entityId);
+    });
+
+final globalSearchProvider = FutureProvider.family<GlobalSearchResults, String>(
+  (ref, query) async {
+    ref.watch(dataRevisionProvider);
+    return ref.watch(globalSearchRepositoryProvider).search(query);
+  },
+);
+
 // --------------------------------------------------------------------------
 // Reports
 // --------------------------------------------------------------------------
@@ -620,6 +836,13 @@ final reportDataProvider = FutureProvider<ReportData>((ref) async {
   ref.watch(dataRevisionProvider);
   final filter = ref.watch(reportFilterProvider);
   return ref.watch(reportRepositoryProvider).build(filter);
+});
+
+final savedReportFiltersProvider = FutureProvider<List<SavedReportFilter>>((
+  ref,
+) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(settingsRepositoryProvider).savedReportFilters();
 });
 
 // --------------------------------------------------------------------------

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "683841245770",
+    "project_id": "namu-2026",
+    "storage_bucket": "namu-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:683841245770:android:5349c73d6aaa45ec014cb3",
+        "android_client_info": {
+          "package_name": "com.namuapp.namu"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDTmZ6yDcJFPcH-ilpE5fEcgQrUdX7xG4I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

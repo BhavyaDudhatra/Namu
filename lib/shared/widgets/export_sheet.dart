@@ -66,8 +66,15 @@ Future<void> showExportOptions(
         fileName: fileName,
         mimeType: mimeType,
       );
-      if (context.mounted && saved) {
+      if (!context.mounted) return;
+      if (saved) {
         showAppSnackBar(context, 'Saved $fileName');
+      } else {
+        showAppSnackBar(
+          context,
+          'No file was saved. You can try Share file instead.',
+          error: true,
+        );
       }
     } else {
       final path = await FileDeliveryService.writeToExports(bytes, fileName);

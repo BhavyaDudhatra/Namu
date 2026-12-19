@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/services/finance_service.dart';
 import '../../../core/utils/app_date.dart';
 import '../../../core/utils/money.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/transaction_template.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../../shared/widgets/calculator_sheet.dart';
 import '../../../shared/widgets/common.dart';
 import '../data/payment_mode_repository.dart';
 
@@ -40,6 +42,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
   String _paymentModeKey = PaymentMode.cash.name;
   TimeOfDay _time = const TimeOfDay(hour: 9, minute: 0);
   bool _isRecoverable = true;
+  bool _isRepayable = false;
   int? _categoryId;
   final Set<int> _tagIds = {};
   DateTime? _dueDate;
@@ -59,6 +62,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
       _paymentModeKey = existing.paymentModeKey;
       _time = _timeOfDayFromIso(existing.transactionTime) ?? _time;
       _isRecoverable = existing.isRecoverable;
+      _isRepayable = existing.isRepayable;
       _dueDate = existing.dueDate;
       _expectedReturnDate = existing.expectedReturnDate;
       _categoryId = existing.categoryId;
@@ -73,6 +77,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
       _paymentModeKey = draft.paymentModeKey;
       _time = _timeOfDayFromIso(draft.time) ?? _time;
       _isRecoverable = draft.isRecoverable;
+      _isRepayable = draft.isRepayable;
       _dueDate = draft.dueDate;
       _expectedReturnDate = draft.expectedReturnDate;
       _categoryId = draft.categoryId;
@@ -150,6 +155,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
               onChanged: (value) => setState(() {
                 _type = value ?? _type;
                 if (_type == TransactionType.receive) _isRecoverable = true;
+                if (_type == TransactionType.send) _isRepayable = false;
               }),
             ),
             const SizedBox(height: 12),
@@ -158,9 +164,14 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'Amount (INR)',
-                prefixText: '₹ ',
+                prefixText: '\u20B9 ',
+                suffixIcon: IconButton(
+                  tooltip: 'Calculator',
+                  onPressed: _openCalculator,
+                  icon: const Icon(Icons.calculate_outlined, size: 22),
+                ),
               ),
               validator: (value) {
                 final paise = Money.parseToPaise(value ?? '');
@@ -198,17 +209,28 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
             ),
             if (_type == TransactionType.send) ...[
               const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Recoverable'),
-                subtitle: const Text(
-                  'Money expected back from this person or business.',
-                ),
-                value: _isRecoverable,
-                onChanged: (value) => setState(() => _isRecoverable = value),
+              ObligationOptions(
+                firstLabel: 'Recoverable',
+                firstDescription: 'I expect to get this money back.',
+                secondLabel: 'Non-recoverable',
+                secondDescription: 'I do not expect to get this money back.',
+                firstSelected: _isRecoverable,
+                onChanged: (first) => setState(() => _isRecoverable = first),
               ),
             ],
-            if (_type == TransactionType.send && _isRecoverable) ...[
+            if (_type == TransactionType.receive) ...[
+              const SizedBox(height: 8),
+              ObligationOptions(
+                firstLabel: 'Non-repayable',
+                firstDescription: 'I do not need to return this money.',
+                secondLabel: 'Repayable',
+                secondDescription: 'I need to return this money.',
+                firstSelected: !_isRepayable,
+                onChanged: (first) => setState(() => _isRepayable = !first),
+              ),
+            ],
+            if ((_type == TransactionType.send && _isRecoverable) ||
+                (_type == TransactionType.receive && _isRepayable)) ...[
               _OptionalDateField(
                 label: 'Default due date (optional)',
                 value: _dueDate,
@@ -317,6 +339,16 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
     if (picked != null) setState(() => _time = picked);
   }
 
+  Future<void> _openCalculator() async {
+    final minor = await showCalculatorSheet(
+      context,
+      toMinor: (major) => FinanceService.instance.toMinorUnits(major, 'INR'),
+      formatMinor: (value) => Money.format(value),
+    );
+    if (minor == null || !mounted) return;
+    setState(() => _amount.text = Money.toInput(minor));
+  }
+
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_entityId == null) return;
@@ -339,6 +371,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _isRecoverable,
+          isRepayable: _isRepayable,
           dueDate: _dueDate,
           expectedReturnDate: _expectedReturnDate,
           categoryId: _categoryId,
@@ -356,6 +389,7 @@ class _TemplateFormScreenState extends ConsumerState<TemplateFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _isRecoverable,
+          isRepayable: _isRepayable,
           dueDate: _dueDate,
           expectedReturnDate: _expectedReturnDate,
           categoryId: _categoryId,

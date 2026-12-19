@@ -35,6 +35,7 @@ class DashboardRepository {
           THEN amount_paise ELSE 0 END), 0) AS received_paise,
         COUNT(*) AS transaction_count
       FROM transactions
+      WHERE deleted_at IS NULL
     ''');
     final totals = totalsRows.first;
     final totalSent = (totals['sent_paise'] as num?)?.toInt() ?? 0;
@@ -87,10 +88,16 @@ class DashboardRepository {
       pendingReminders: pendingReminders,
       totalRecoverableOutstandingPaise:
           overdue?.totalRecoverableOutstandingPaise ?? 0,
-      totalOverduePaise: overdue?.totalOverduePaise ?? 0,
-      overdueTransactionCount: overdue?.overdueTransactionCount ?? 0,
-      overdueEntityCount: overdue?.overdueEntityCount ?? 0,
-      upcomingDuePaise: overdue?.upcomingDuePaise ?? 0,
+      totalPayableOutstandingPaise: overdue?.totalPayableOutstandingPaise ?? 0,
+      totalOverduePaise: overdue?.receivableOverduePaise ?? 0,
+      totalPayableOverduePaise: overdue?.payableOverduePaise ?? 0,
+      overdueTransactionCount: overdue?.receivableOverdueTransactionCount ?? 0,
+      payableOverdueTransactionCount:
+          overdue?.payableOverdueTransactionCount ?? 0,
+      overdueEntityCount: overdue?.receivableOverdueEntityCount ?? 0,
+      payableOverdueEntityCount: overdue?.payableOverdueEntityCount ?? 0,
+      upcomingDuePaise: overdue?.receivableUpcomingDuePaise ?? 0,
+      payableUpcomingDuePaise: overdue?.payableUpcomingDuePaise ?? 0,
       overdueSummary: overdue,
     );
   }
@@ -107,7 +114,7 @@ class DashboardRepository {
              transaction_type,
              SUM(amount_paise) AS total
       FROM transactions
-      WHERE transaction_date >= ?
+      WHERE transaction_date >= ? AND deleted_at IS NULL
       GROUP BY ym, transaction_type
     ''',
       [AppDate.isoDate(start)],
@@ -148,7 +155,7 @@ class DashboardRepository {
              COUNT(*) AS c,
              SUM(amount_paise) AS total
       FROM transactions
-      WHERE transaction_date >= ?
+      WHERE transaction_date >= ? AND deleted_at IS NULL
       GROUP BY d
     ''',
       [AppDate.isoDate(days.first)],
@@ -176,6 +183,7 @@ class DashboardRepository {
     final rows = await db.rawQuery('''
       SELECT payment_mode, COUNT(*) AS c, SUM(amount_paise) AS total
       FROM transactions
+      WHERE deleted_at IS NULL
       GROUP BY payment_mode
     ''');
     final result = rows.map((row) {

@@ -69,6 +69,7 @@ class RecurringRepository {
     String? description,
     String? location,
     bool isRecoverable = true,
+    bool isRepayable = false,
     int? categoryId,
     List<int> tagIds = const [],
   }) async {
@@ -100,6 +101,7 @@ class RecurringRepository {
         'is_recoverable': type == TransactionType.send
             ? (isRecoverable ? 1 : 0)
             : 1,
+        'is_repayable': type == TransactionType.receive && isRepayable ? 1 : 0,
         'category_id': categoryId,
         'last_generated_date': null,
         'created_at': now,
@@ -132,6 +134,7 @@ class RecurringRepository {
     String? description,
     String? location,
     bool isRecoverable = true,
+    bool isRepayable = false,
     int? categoryId,
     List<int> tagIds = const [],
   }) async {
@@ -162,6 +165,9 @@ class RecurringRepository {
           'is_recoverable': type == TransactionType.send
               ? (isRecoverable ? 1 : 0)
               : 1,
+          'is_repayable': type == TransactionType.receive && isRepayable
+              ? 1
+              : 0,
           'category_id': categoryId,
           'updated_at': now,
         },
@@ -332,6 +338,8 @@ class RecurringRepository {
       final recoverable = rule.type == TransactionType.send
           ? rule.isRecoverable
           : true;
+      final repayable =
+          rule.type == TransactionType.receive && rule.isRepayable;
       final txId = await txn.insert('transactions', {
         'entity_id': rule.entityId,
         'transaction_type': rule.type.name,
@@ -342,6 +350,7 @@ class RecurringRepository {
         'description': _nullIfEmpty(rule.description),
         'location': _nullIfEmpty(rule.location),
         'is_recoverable': recoverable ? 1 : 0,
+        'is_repayable': repayable ? 1 : 0,
         'due_date': null,
         'expected_return_date': null,
         'category_id': rule.categoryId,

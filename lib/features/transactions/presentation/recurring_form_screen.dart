@@ -6,6 +6,7 @@ import '../../../core/utils/money.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/recurring_rule.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../../shared/widgets/common.dart';
 import '../data/payment_mode_repository.dart';
 
 class RecurringFormScreen extends ConsumerStatefulWidget {
@@ -33,6 +34,7 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
   DateTime _nextDueDate = AppDate.dateOnly(DateTime.now());
   bool _autoCreate = false;
   bool _isRecoverable = true;
+  bool _isRepayable = false;
   int? _categoryId;
   final Set<int> _tagIds = {};
   bool _saving = false;
@@ -55,6 +57,7 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
       _description.text = e.description ?? '';
       _location.text = e.location ?? '';
       _isRecoverable = e.isRecoverable;
+      _isRepayable = e.isRepayable;
       _categoryId = e.categoryId;
       _tagIds.addAll(e.tagIds);
     }
@@ -194,12 +197,22 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
               onChanged: (v) => setState(() => _autoCreate = v),
             ),
             if (_type == TransactionType.send)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Recoverable'),
-                subtitle: const Text('Count this send as money expected back.'),
-                value: _isRecoverable,
-                onChanged: (v) => setState(() => _isRecoverable = v),
+              ObligationOptions(
+                firstLabel: 'Recoverable',
+                firstDescription: 'I expect to get this money back.',
+                secondLabel: 'Non-recoverable',
+                secondDescription: 'I do not expect to get this money back.',
+                firstSelected: _isRecoverable,
+                onChanged: (first) => setState(() => _isRecoverable = first),
+              ),
+            if (_type == TransactionType.receive)
+              ObligationOptions(
+                firstLabel: 'Non-repayable',
+                firstDescription: 'I do not need to return this money.',
+                secondLabel: 'Repayable',
+                secondDescription: 'I need to return this money.',
+                firstSelected: !_isRepayable,
+                onChanged: (first) => setState(() => _isRepayable = !first),
               ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int?>(
@@ -297,6 +310,7 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _isRecoverable,
+          isRepayable: _isRepayable,
           categoryId: _categoryId,
           tagIds: _tagIds.toList(),
         );
@@ -317,6 +331,7 @@ class _RecurringFormScreenState extends ConsumerState<RecurringFormScreen> {
           description: _description.text,
           location: _location.text,
           isRecoverable: _isRecoverable,
+          isRepayable: _isRepayable,
           categoryId: _categoryId,
           tagIds: _tagIds.toList(),
         );

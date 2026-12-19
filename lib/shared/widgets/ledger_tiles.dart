@@ -33,6 +33,8 @@ class TransactionTile extends StatelessWidget {
         : AppColors.positive(context);
     final icon = sent ? Icons.north_east_rounded : Icons.south_west_rounded;
     final subtitleParts = <String>[
+      transaction.obligationLabel,
+      if (transaction.hasCreator) 'by ${transaction.createdBy!.trim()}',
       transaction.paymentModeLabel,
       if (transaction.location?.trim().isNotEmpty ?? false)
         transaction.location!.trim(),
@@ -53,7 +55,12 @@ class TransactionTile extends StatelessWidget {
                 color: color.withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(dense ? 10 : 13),
               ),
-              child: Icon(icon, color: color, size: dense ? 18 : 21),
+              child: Icon(
+                icon,
+                color: color,
+                size: dense ? 18 : 21,
+                semanticLabel: sent ? 'Sent' : 'Received',
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(

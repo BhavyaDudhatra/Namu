@@ -1,11 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'dart:async';
+
 import '../../../core/constants/app_constants.dart';
+import '../../../core/services/shortcut_service.dart';
+import '../../../core/services/widget_service.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../shared/models/enums.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../security/presentation/lock_screen.dart';
+import '../../search/presentation/global_search_screen.dart';
+import '../../transactions/presentation/transaction_form_screen.dart';
+import '../../reports/presentation/overdue_screen.dart';
 import 'app_shell.dart';
 
 /// Decides between the splash, the lock screen and the main shell.
@@ -18,6 +26,28 @@ class AppGate extends ConsumerStatefulWidget {
 
 class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   bool _recurringProcessed = false;
+  String? _pendingRoute;
+  DateTime? _pausedAt;
+  StreamSubscription<String>? _shortcutSub;
+
+  /// Best-effort virtual-book sync on start/resume. Every joined book is
+  /// synced, not just the open one, then the open book is restored. Refreshes
+  /// the UI only when something actually changed; failures stay silent
+  /// (offline-first).
+  Future<void> _syncSharedBooksQuietly() async {
+    try {
+      final results = await ref
+          .read(sharedBookServiceProvider)
+          .syncAllVirtualBooksQuietly();
+      final changed = results.values.any((r) => r.pulled > 0 || r.pushed > 0);
+      if (changed && mounted) {
+        ref.read(dataRevisionProvider.notifier).bump();
+        await ref.read(appSettingsProvider.notifier).reload();
+      }
+    } catch (_) {
+      // Never let sync break startup or resume.
+    }
+  }
 
   Future<void> _processRecurringOnce() async {
     if (_recurringProcessed) return;
@@ -36,21 +66,98 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _shortcutSub = ShortcutService.instance.routes.listen((route) {
+      _pendingRoute = route;
+      _consumePendingRoute();
+    });
+    ShortcutService.instance.initialRoute().then((route) {
+      if (route != null) {
+        _pendingRoute = route;
+        _consumePendingRoute();
+      }
+    });
+    unawaited(WidgetService.updateWidgetIfPossible());
+    unawaited(_syncSharedBooksQuietly());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _shortcutSub?.cancel();
     super.dispose();
+  }
+
+  /// Navigates once the app is unlocked and the shell is showing.
+  void _consumePendingRoute() {
+    final route = _pendingRoute;
+    if (route == null) return;
+    final settings = ref.read(appSettingsProvider).value;
+    if (settings == null) return;
+    if (settings.pinEnabled && ref.read(appLockProvider)) return;
+    _pendingRoute = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _navigateRoute(route);
+    });
+  }
+
+  void _navigateRoute(String route) {
+    final navigator = Navigator.of(context);
+    switch (route) {
+      case 'add':
+        navigator.push(
+          MaterialPageRoute(builder: (_) => const TransactionFormScreen()),
+        );
+      case 'receive':
+        navigator.push(
+          MaterialPageRoute(
+            builder: (_) => const TransactionFormScreen(
+              initialType: TransactionType.receive,
+            ),
+          ),
+        );
+      case 'search':
+        navigator.push(
+          MaterialPageRoute(builder: (_) => const GlobalSearchScreen()),
+        );
+      case 'overdue':
+        navigator.push(
+          MaterialPageRoute(builder: (_) => const OverdueScreen()),
+        );
+      case 'entities':
+        ref.read(selectedTabProvider.notifier).select(1);
+      case 'home':
+        ref.read(selectedTabProvider.notifier).select(0);
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final pinEnabled = ref.read(appSettingsProvider).value?.pinEnabled ?? false;
-    if (!pinEnabled) return;
+    final settings = ref.read(appSettingsProvider).value;
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncSharedBooksQuietly());
+      unawaited(WidgetService.updateWidgetIfPossible());
+      _consumePendingRoute();
+      if (settings?.pinEnabled == true && _pausedAt != null) {
+        final timeout = settings!.lockTimeoutMinutes;
+        if (timeout > 0 &&
+            DateTime.now().difference(_pausedAt!) >=
+                Duration(minutes: timeout)) {
+          ref.read(appLockProvider.notifier).lock();
+        }
+        _pausedAt = null;
+      }
+      return;
+    }
+    if (settings?.pinEnabled != true) return;
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      ref.read(appLockProvider.notifier).lock();
+      final timeout = settings!.lockTimeoutMinutes;
+      if (timeout <= 0) {
+        ref.read(appLockProvider.notifier).lock();
+      } else {
+        _pausedAt ??= DateTime.now();
+      }
     }
   }
 
@@ -83,6 +190,7 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
         // Process due recurring rules once after the app is unlocked/ready.
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _processRecurringOnce();
+          _consumePendingRoute();
         });
         return const AppShell();
       },

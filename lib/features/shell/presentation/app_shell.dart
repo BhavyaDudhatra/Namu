@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../dashboard/presentation/dashboard_screen.dart';
@@ -19,32 +20,34 @@ class AppShell extends ConsumerWidget {
     ReportsScreen(),
   ];
 
-  static const List<NavigationDestination> _destinations = [
-    NavigationDestination(
-      icon: Icon(Icons.space_dashboard_outlined),
-      selectedIcon: Icon(Icons.space_dashboard_rounded),
-      label: 'Home',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.groups_outlined),
-      selectedIcon: Icon(Icons.groups_rounded),
-      label: 'Entities',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.swap_horiz_outlined),
-      selectedIcon: Icon(Icons.swap_horiz_rounded),
-      label: 'Transactions',
-    ),
-    NavigationDestination(
-      icon: Icon(Icons.insights_outlined),
-      selectedIcon: Icon(Icons.insights_rounded),
-      label: 'Reports',
-    ),
-  ];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final index = ref.watch(selectedTabProvider);
+    final strings = AppStrings.of(
+      ref.watch(appSettingsProvider).value?.language,
+    );
+    final destinations = [
+      NavigationDestination(
+        icon: const Icon(Icons.space_dashboard_outlined),
+        selectedIcon: const Icon(Icons.space_dashboard_rounded),
+        label: strings.home,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.groups_outlined),
+        selectedIcon: const Icon(Icons.groups_rounded),
+        label: strings.entities,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.swap_horiz_outlined),
+        selectedIcon: const Icon(Icons.swap_horiz_rounded),
+        label: strings.transactions,
+      ),
+      NavigationDestination(
+        icon: const Icon(Icons.insights_outlined),
+        selectedIcon: const Icon(Icons.insights_rounded),
+        label: strings.reports,
+      ),
+    ];
 
     return PopScope(
       canPop: index == 0,
@@ -65,7 +68,7 @@ class AppShell extends ConsumerWidget {
             selectedIndex: index,
             onDestinationSelected: (value) =>
                 ref.read(selectedTabProvider.notifier).select(value),
-            destinations: _destinations,
+            destinations: destinations,
           ),
         ),
       ),

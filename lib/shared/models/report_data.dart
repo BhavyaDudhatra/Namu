@@ -60,10 +60,15 @@ class DashboardData {
     required this.paymentModes,
     required this.pendingReminders,
     this.totalRecoverableOutstandingPaise = 0,
+    this.totalPayableOutstandingPaise = 0,
     this.totalOverduePaise = 0,
+    this.totalPayableOverduePaise = 0,
     this.overdueTransactionCount = 0,
+    this.payableOverdueTransactionCount = 0,
     this.overdueEntityCount = 0,
+    this.payableOverdueEntityCount = 0,
     this.upcomingDuePaise = 0,
+    this.payableUpcomingDuePaise = 0,
     this.overdueSummary,
   });
 
@@ -80,12 +85,19 @@ class DashboardData {
   final List<PaymentModeAmount> paymentModes;
   final int pendingReminders;
 
-  /// Allocation-aware recoverable figures for the Home overdue section.
+  /// Allocation-aware receivable figures for the Home overdue section.
+  /// `totalOverduePaise`, counts and `upcomingDuePaise` remain receivable-only
+  /// for backward compatibility; payable equivalents are named explicitly.
   final int totalRecoverableOutstandingPaise;
+  final int totalPayableOutstandingPaise;
   final int totalOverduePaise;
+  final int totalPayableOverduePaise;
   final int overdueTransactionCount;
+  final int payableOverdueTransactionCount;
   final int overdueEntityCount;
+  final int payableOverdueEntityCount;
   final int upcomingDuePaise;
+  final int payableUpcomingDuePaise;
   final OverdueSummary? overdueSummary;
 
   int get netOutstandingPaise => totalToGetPaise - totalToGivePaise;
@@ -221,27 +233,94 @@ class ReportData {
 
   int get netPeriodPaise => totalSentPaise - totalReceivedPaise;
 
+  /// Cashflow from the user's perspective for this period: received − sent.
+  int get cashflowNetPaise => totalReceivedPaise - totalSentPaise;
+
+  int get sentCount => transactions.where((t) => t.isSend).length;
+  int get receivedCount => transactions.where((t) => !t.isSend).length;
+
+  /// Month with the strongest net inflow (received − sent) in the series.
+  MonthAmountPoint? get bestCashflowMonth {
+    if (monthlySendReceive.isEmpty) return null;
+    return monthlySendReceive.reduce(
+      (a, b) =>
+          (b.receivedPaise - b.sentPaise) > (a.receivedPaise - a.sentPaise)
+          ? b
+          : a,
+    );
+  }
+
+  /// Month with the weakest net inflow (largest net outflow) in the series.
+  MonthAmountPoint? get worstCashflowMonth {
+    if (monthlySendReceive.isEmpty) return null;
+    return monthlySendReceive.reduce(
+      (a, b) =>
+          (b.receivedPaise - b.sentPaise) < (a.receivedPaise - a.sentPaise)
+          ? b
+          : a,
+    );
+  }
+
+  /// Average monthly net cashflow across the series (zero months included).
+  int get averageMonthlyNetPaise {
+    if (monthlySendReceive.isEmpty) return 0;
+    final total = monthlySendReceive.fold<int>(
+      0,
+      (sum, point) => sum + point.receivedPaise - point.sentPaise,
+    );
+    return total ~/ monthlySendReceive.length;
+  }
+
+  LedgerTransaction? get largestTransaction {
+    if (transactions.isEmpty) return null;
+    return transactions.reduce((a, b) => b.amountPaise > a.amountPaise ? b : a);
+  }
+
+  LedgerTransaction? get largestSend {
+    final sends = transactions.where((t) => t.isSend).toList();
+    if (sends.isEmpty) return null;
+    return sends.reduce((a, b) => b.amountPaise > a.amountPaise ? b : a);
+  }
+
+  LedgerTransaction? get largestReceive {
+    final receives = transactions.where((t) => !t.isSend).toList();
+    if (receives.isEmpty) return null;
+    return receives.reduce((a, b) => b.amountPaise > a.amountPaise ? b : a);
+  }
+
   double get averageTransactionPaise => transactions.isEmpty
       ? 0
       : transactions.fold<int>(0, (sum, t) => sum + t.amountPaise) /
             transactions.length;
 
+  /// Entities with lent money still to get back (allocation-aware principal).
   List<EntityLedger> get receivables =>
-      entityLedgers.where((e) => e.outstandingPaise > 0).toList()
-        ..sort((a, b) => b.outstandingPaise.compareTo(a.outstandingPaise));
+      entityLedgers
+          .where((e) => e.recoverablePrincipalOutstandingPaise > 0)
+          .toList()
+        ..sort(
+          (a, b) => b.recoverablePrincipalOutstandingPaise.compareTo(
+            a.recoverablePrincipalOutstandingPaise,
+          ),
+        );
 
+  /// Entities with borrowed money still to repay (allocation-aware principal).
   List<EntityLedger> get payables =>
-      entityLedgers.where((e) => e.outstandingPaise < 0).toList()
-        ..sort((a, b) => a.outstandingPaise.compareTo(b.outstandingPaise));
+      entityLedgers.where((e) => e.payableOutstandingPaise > 0).toList()..sort(
+        (a, b) =>
+            b.payableOutstandingPaise.compareTo(a.payableOutstandingPaise),
+      );
 
   List<EntityLedger> get settled =>
       entityLedgers.where((e) => e.outstandingPaise == 0).toList();
 
-  int get totalReceivablesPaise =>
-      receivables.fold(0, (sum, e) => sum + e.outstandingPaise);
+  int get totalReceivablesPaise => receivables.fold<int>(
+    0,
+    (sum, e) => sum + e.recoverablePrincipalOutstandingPaise,
+  );
 
   int get totalPayablesPaise =>
-      payables.fold(0, (sum, e) => sum - e.outstandingPaise);
+      payables.fold<int>(0, (sum, e) => sum + e.payableOutstandingPaise);
 
   EntityPeriodStats? get topEntity {
     if (entityStats.isEmpty) return null;

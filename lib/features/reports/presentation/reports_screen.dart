@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/l10n/app_strings.dart';
 import '../../../core/services/excel_export_service.dart';
 import '../../../core/services/pdf_export_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -41,7 +42,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reports'),
+        title: Text(
+          AppStrings.of(ref.watch(appSettingsProvider).value?.language).reports,
+        ),
         actions: [
           PopupMenuButton<String>(
             tooltip: 'Export report',
@@ -93,6 +96,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 _PresetBar(filter: filter),
                 const SizedBox(height: 10),
                 _EntityTypeBar(filter: filter),
+                _SavedFiltersRow(filter: filter),
                 if (filter.preset == ReportDatePreset.custom)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
@@ -142,7 +146,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   children: [
                     Expanded(
                       child: _OutstandingCard(
-                        label: 'Receivables',
+                        label: 'Receivables — to get back',
                         amountPaise: report.totalReceivablesPaise,
                         count: report.receivables.length,
                         color: AppColors.positive(context),
@@ -152,7 +156,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: _OutstandingCard(
-                        label: 'Payables',
+                        label: 'Payables — to repay',
                         amountPaise: report.totalPayablesPaise,
                         count: report.payables.length,
                         color: AppColors.negative(context),
@@ -178,8 +182,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 if (report.overdueSummary != null) ...[
                   SectionTitle(
                     title: 'Aging & overdue',
-                    subtitle:
-                        'Outstanding recoverable amounts, not period cash flow',
+                    subtitle: 'Outstanding receivable and payable amounts, not period cash flow',
                     actionLabel: 'Manage',
                     onAction: () => Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const OverdueScreen()),
@@ -189,6 +192,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 ],
                 const SectionTitle(title: 'Analytics'),
                 _AnalyticsCard(report: report),
+                const SectionTitle(
+                  title: 'Cashflow insights',
+                  subtitle: 'Net money flow (received − sent) in this period',
+                ),
+                _CashflowInsightsCard(report: report),
                 if (report.entityStats.isNotEmpty) ...[
                   const SectionTitle(
                     title: 'Entity activity in this period',
@@ -410,6 +418,90 @@ class _EntityTypeBar extends ConsumerWidget {
   }
 }
 
+class _SavedFiltersRow extends ConsumerWidget {
+  const _SavedFiltersRow({required this.filter});
+
+  final ReportFilter filter;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final saved = ref.watch(savedReportFiltersProvider).value ?? const [];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SizedBox(
+        height: 42,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ActionChip(
+                avatar: const Icon(Icons.bookmark_add_outlined, size: 16),
+                label: const Text('Save current filter'),
+                onPressed: () => _saveCurrent(context, ref),
+              ),
+            ),
+            for (final item in saved)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: InputChip(
+                  label: Text(item.name),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () =>
+                      ref.read(reportFilterProvider.notifier).set(item.filter),
+                  onDeleted: () async {
+                    await ref
+                        .read(settingsRepositoryProvider)
+                        .deleteSavedReportFilter(item.name);
+                    ref.read(dataRevisionProvider.notifier).bump();
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveCurrent(BuildContext context, WidgetRef ref) async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Save this filter'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 40,
+          decoration: const InputDecoration(
+            labelText: 'Filter name',
+            hintText: 'e.g. This month, people only',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    final clean = name?.trim() ?? '';
+    if (clean.isEmpty || !context.mounted) return;
+    await ref
+        .read(settingsRepositoryProvider)
+        .addSavedReportFilter(clean, filter);
+    ref.read(dataRevisionProvider.notifier).bump();
+    if (context.mounted) {
+      showAppSnackBar(context, 'Saved filter "$clean".');
+    }
+  }
+}
+
 class _RangeTile extends ConsumerWidget {
   const _RangeTile({required this.filter});
 
@@ -474,7 +566,8 @@ class _SummaryHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final net = report.netPeriodPaise;
+    // Cashflow net is received − sent: positive means received more.
+    final net = report.cashflowNetPaise;
     final netColor = net >= 0
         ? AppColors.positive(context)
         : AppColors.negative(context);
@@ -583,9 +676,11 @@ class _SummaryHero extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  net >= 0
+                  net > 0
                       ? Icons.trending_up_rounded
-                      : Icons.trending_down_rounded,
+                      : net < 0
+                      ? Icons.trending_down_rounded
+                      : Icons.trending_flat_rounded,
                   color: net >= 0
                       ? const Color(0xFF8AE8C6)
                       : const Color(0xFFFFB4A8),
@@ -594,9 +689,13 @@ class _SummaryHero extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    net >= 0
+                    net > 0
                         ? 'You received more than you sent in this period.'
-                        : 'You sent more than you received in this period.',
+                        : net < 0
+                        ? 'You sent more than you received in this period.'
+                        : report.transactionCount == 0
+                        ? 'No transactions in this period.'
+                        : 'Sent and received balance out in this period.',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.82),
                       fontSize: 10.5,
@@ -949,11 +1048,35 @@ class _AgingSection extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: _OutstandingCard(
-                label: 'Recoverable',
+                label: 'Receivable',
                 amountPaise: summary.totalRecoverableOutstandingPaise,
-                count: summary.overdueEntityCount,
+                count: summary.receivableOverdueEntityCount,
                 color: AppColors.emerald,
                 icon: Icons.account_balance_wallet_outlined,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _OutstandingCard(
+                label: 'Payable overdue',
+                amountPaise: summary.payableOverduePaise,
+                count: summary.payableOverdueTransactionCount,
+                color: AppColors.danger,
+                icon: Icons.warning_amber_rounded,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _OutstandingCard(
+                label: 'Payable',
+                amountPaise: summary.totalPayableOutstandingPaise,
+                count: summary.payableOverdueEntityCount,
+                color: AppColors.negative(context),
+                icon: Icons.account_balance_outlined,
               ),
             ),
           ],
@@ -975,7 +1098,7 @@ class _AgingSection extends StatelessWidget {
         if (summary.entities.isNotEmpty) ...[
           SectionTitle(
             title: 'Entity-wise overdue',
-            subtitle: 'Active recoverable sends by entity',
+            subtitle: 'Active receivable and payable obligations by entity',
             padding: const EdgeInsets.fromLTRB(2, 20, 2, 8),
           ),
           AppCard(
@@ -1106,7 +1229,8 @@ class _OverdueTransactionRow extends StatelessWidget {
             ?.copyWith(fontWeight: FontWeight.w700),
       ),
       subtitle: Text(
-        '${exposure.daysOverdue} days · ${exposure.dueLabel}',
+        '${exposure.direction.label} · ${exposure.daysOverdue} days · '
+        '${exposure.dueLabel}',
         style: Theme.of(context).textTheme.labelSmall
             ?.copyWith(color: AppColors.muted(context)),
       ),
@@ -1160,6 +1284,76 @@ class _AnalyticsCard extends StatelessWidget {
             subtitle: top == null
                 ? null
                 : '${Money.format(top.volumePaise)} · ${top.count} entries',
+            last: true,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CashflowInsightsCard extends StatelessWidget {
+  const _CashflowInsightsCard({required this.report});
+
+  final ReportData report;
+
+  String _monthLabel(MonthAmountPoint? point) =>
+      point == null ? '—' : AppDate.displayMonthYear(point.month);
+
+  int _monthNet(MonthAmountPoint? point) =>
+      point == null ? 0 : point.receivedPaise - point.sentPaise;
+
+  @override
+  Widget build(BuildContext context) {
+    final largest = report.largestTransaction;
+    final net = report.cashflowNetPaise;
+    return AppCard(
+      child: Column(
+        children: [
+          _AnalyticsRow(
+            icon: Icons.waterfall_chart_rounded,
+            label: 'Net cashflow',
+            value: Money.format(net.abs()),
+            subtitle: net == 0
+                ? 'Balanced this period'
+                : net > 0
+                ? 'More received than sent'
+                : 'More sent than received',
+          ),
+          _AnalyticsRow(
+            icon: Icons.trending_up_rounded,
+            label: 'Strongest month',
+            value: _monthLabel(report.bestCashflowMonth),
+            subtitle: report.bestCashflowMonth == null
+                ? null
+                : _monthNet(report.bestCashflowMonth) >= 0
+                ? '${Money.format(_monthNet(report.bestCashflowMonth))} net in'
+                : '${Money.format(_monthNet(report.bestCashflowMonth).abs())} net out',
+          ),
+          _AnalyticsRow(
+            icon: Icons.trending_down_rounded,
+            label: 'Weakest month',
+            value: _monthLabel(report.worstCashflowMonth),
+            subtitle: report.worstCashflowMonth == null
+                ? null
+                : _monthNet(report.worstCashflowMonth) < 0
+                ? '${Money.format(_monthNet(report.worstCashflowMonth).abs())} net out'
+                : '${Money.format(_monthNet(report.worstCashflowMonth))} net in',
+          ),
+          _AnalyticsRow(
+            icon: Icons.date_range_rounded,
+            label: 'Average monthly net',
+            value: Money.format(report.averageMonthlyNetPaise.abs()),
+            subtitle:
+                '${report.sentCount} sends · ${report.receivedCount} receives',
+          ),
+          _AnalyticsRow(
+            icon: Icons.stars_rounded,
+            label: 'Largest entry',
+            value: largest == null ? '—' : Money.format(largest.amountPaise),
+            subtitle: largest == null
+                ? null
+                : '${largest.entityName} · ${largest.dateLabel}',
             last: true,
           ),
         ],

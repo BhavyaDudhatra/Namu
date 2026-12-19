@@ -32,6 +32,8 @@ class _TransactionFilterSheet extends ConsumerStatefulWidget {
 class _TransactionFilterSheetState
     extends ConsumerState<_TransactionFilterSheet> {
   TransactionType? _type;
+  ObligationFilter _obligation = ObligationFilter.all;
+  String? _currencyCode;
   EntityType? _entityType;
   String? _modeKey;
   int? _categoryId;
@@ -47,6 +49,8 @@ class _TransactionFilterSheetState
     super.initState();
     final filter = ref.read(transactionFilterProvider);
     _type = filter.transactionType;
+    _obligation = filter.obligation;
+    _currencyCode = filter.currencyCode;
     _entityType = filter.entityType;
     _modeKey = filter.paymentModeKey ?? filter.paymentMode?.name;
     _categoryId = filter.categoryId;
@@ -105,6 +109,8 @@ class _TransactionFilterSheetState
             minAmountPaise: Money.parseToPaise(_min.text),
             maxAmountPaise: Money.parseToPaise(_max.text),
             query: current.query,
+            obligation: _obligation,
+            currencyCode: _currencyCode,
             sort: _sort,
           ),
         );
@@ -147,6 +153,31 @@ class _TransactionFilterSheetState
             selected: _type,
             labelOf: (value) => value?.label ?? 'All',
             onSelected: (value) => setState(() => _type = value),
+          ),
+          _label('Obligation'),
+          _ChoiceRow<ObligationFilter>(
+            values: ObligationFilter.values,
+            selected: _obligation,
+            labelOf: (value) => value.label,
+            onSelected: (value) => setState(() => _obligation = value),
+          ),
+          _label('Currency'),
+          _ChoiceRow<String?>(
+            values: const [
+              null,
+              'INR',
+              'USD',
+              'EUR',
+              'GBP',
+              'AED',
+              'JPY',
+              'AUD',
+              'CAD',
+              'SGD',
+            ],
+            selected: _currencyCode,
+            labelOf: (value) => value ?? 'All',
+            onSelected: (value) => setState(() => _currencyCode = value),
           ),
           _label('Entity type'),
           _ChoiceRow<EntityType?>(

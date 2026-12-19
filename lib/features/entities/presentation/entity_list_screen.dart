@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/money.dart';
+import '../../../core/l10n/app_strings.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/ledger_entity.dart';
 import '../../../shared/providers/app_providers.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/ledger_tiles.dart';
 import '../../settings/presentation/settings_screen.dart';
+import 'contact_import_screen.dart';
 import 'entity_detail_screen.dart';
 import 'entity_form_screen.dart';
 
@@ -22,6 +24,7 @@ class EntityListScreen extends ConsumerStatefulWidget {
 class _EntityListScreenState extends ConsumerState<EntityListScreen> {
   final TextEditingController _search = TextEditingController();
   EntityType? _type;
+  int? _groupId;
   bool _includeArchived = false;
 
   @override
@@ -36,13 +39,25 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
       type: _type,
       includeArchived: _includeArchived,
       query: _search.text.trim(),
+      groupId: _groupId,
     );
+    final groups = ref.watch(entityGroupsProvider).value ?? const [];
     final ledgers = ref.watch(entityListProvider(args));
+    final strings = AppStrings.of(
+      ref.watch(appSettingsProvider).value?.language,
+    );
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Entities'),
+        title: Text(strings.entities),
         actions: [
+          IconButton(
+            tooltip: 'Import contacts',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ContactImportScreen()),
+            ),
+            icon: const Icon(Icons.contacts_outlined),
+          ),
           IconButton(
             tooltip: 'Add entity',
             onPressed: _openCreate,
@@ -61,7 +76,7 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _openCreate,
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Add entity'),
+        label: Text(strings.addEntity),
       ),
       body: SafeArea(
         bottom: false,
@@ -74,7 +89,7 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
                 textInputAction: TextInputAction.search,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Search by name or phone',
+                  hintText: 'Search by name, phone or email',
                   prefixIcon: const Icon(Icons.search_rounded, size: 21),
                   suffixIcon: _search.text.isEmpty
                       ? null
@@ -119,6 +134,15 @@ class _EntityListScreenState extends ConsumerState<EntityListScreen> {
                     onTap: () =>
                         setState(() => _includeArchived = !_includeArchived),
                   ),
+                  for (final group in groups)
+                    _FilterChip(
+                      label: group.displayName,
+                      icon: Icons.group_outlined,
+                      selected: _groupId == group.id,
+                      onTap: () => setState(
+                        () => _groupId = _groupId == group.id ? null : group.id,
+                      ),
+                    ),
                 ],
               ),
             ),

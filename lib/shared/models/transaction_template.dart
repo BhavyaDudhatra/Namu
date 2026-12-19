@@ -19,6 +19,7 @@ class TransactionTemplate {
     this.description,
     this.location,
     this.isRecoverable = true,
+    this.isRepayable = false,
     this.dueDate,
     this.expectedReturnDate,
     this.categoryId,
@@ -45,6 +46,9 @@ class TransactionTemplate {
 
   /// Only meaningful for a send. Receives are always counted.
   final bool isRecoverable;
+
+  /// Only meaningful for a receive: borrowed money that must be repaid.
+  final bool isRepayable;
   final DateTime? dueDate;
   final DateTime? expectedReturnDate;
   final int? categoryId;
@@ -72,6 +76,7 @@ class TransactionTemplate {
     'description': description,
     'location': location,
     'is_recoverable': type == TransactionType.send && isRecoverable ? 1 : 0,
+    'is_repayable': type == TransactionType.receive && isRepayable ? 1 : 0,
     'due_date': dueDate == null ? null : AppDate.isoDate(dueDate!),
     'expected_return_date': expectedReturnDate == null
         ? null
@@ -100,6 +105,7 @@ class TransactionTemplate {
       description: map['description'] as String?,
       location: map['location'] as String?,
       isRecoverable: ((map['is_recoverable'] as num?)?.toInt() ?? 1) == 1,
+      isRepayable: ((map['is_repayable'] as num?)?.toInt() ?? 0) == 1,
       dueDate: AppDate.parseIsoDate(map['due_date']),
       expectedReturnDate: AppDate.parseIsoDate(map['expected_return_date']),
       categoryId: (map['category_id'] as num?)?.toInt(),
@@ -129,6 +135,10 @@ class TransactionDraft {
     this.description,
     this.location,
     this.isRecoverable = true,
+    this.isRepayable = false,
+    this.currencyCode = 'INR',
+    this.originalAmountMinor,
+    this.currencyRateMicro,
     this.dueDate,
     this.expectedReturnDate,
     this.categoryId,
@@ -146,6 +156,10 @@ class TransactionDraft {
   final String? description;
   final String? location;
   final bool isRecoverable;
+  final bool isRepayable;
+  final String currencyCode;
+  final int? originalAmountMinor;
+  final int? currencyRateMicro;
   final DateTime? dueDate;
   final DateTime? expectedReturnDate;
   final int? categoryId;
@@ -166,6 +180,9 @@ class TransactionDraft {
       isRecoverable: template.type == TransactionType.send
           ? template.isRecoverable
           : true,
+      isRepayable: template.type == TransactionType.receive
+          ? template.isRepayable
+          : false,
       dueDate: template.dueDate,
       expectedReturnDate: template.expectedReturnDate,
       categoryId: template.categoryId,
@@ -188,6 +205,12 @@ class TransactionDraft {
       isRecoverable: transaction.type == TransactionType.send
           ? transaction.isRecoverable
           : true,
+      isRepayable: transaction.type == TransactionType.receive
+          ? transaction.isRepayable
+          : false,
+      currencyCode: transaction.currencyCode,
+      originalAmountMinor: transaction.originalAmountMinor,
+      currencyRateMicro: transaction.currencyRateMicro,
       dueDate: transaction.dueDate,
       expectedReturnDate: transaction.expectedReturnDate,
       categoryId: transaction.categoryId,

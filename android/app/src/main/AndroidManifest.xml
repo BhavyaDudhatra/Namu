@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Local notifications only: no internet permission is requested. -->
+    <!-- NAMU is offline-first. Internet is used only for opt-in features the
+         user starts themselves: live currency rates and shared-book sync. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
@@ -9,6 +12,8 @@
     <!-- Camera is used only when the user chooses to take a live photo attachment. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- Contacts are read only after the user opens Import contacts and grants access. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
 
     <application
         android:label="NAMU"
@@ -35,7 +40,30 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- App shortcuts and home-widget deep links (handled locally). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="namu"/>
+            </intent-filter>
+            <meta-data
+              android:name="android.app.shortcuts"
+              android:resource="@xml/shortcuts"/>
         </activity>
+
+        <!-- Home-screen widget (reads the local snapshot written by NAMU). -->
+        <receiver
+            android:name=".NamuWidgetProvider"
+            android:exported="false"
+            android:label="NAMU">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/namu_widget_info"/>
+        </receiver>
 
         <!-- flutter_local_notifications: delivers scheduled reminders and
              re-registers them after a reboot or app update. -->

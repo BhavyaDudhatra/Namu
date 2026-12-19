@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../core/utils/app_date.dart';
 import '../../shared/models/enums.dart';
 import '../../shared/models/overdue.dart';
@@ -7,11 +9,13 @@ import '../../shared/models/overdue.dart';
 /// All values are integer paise. The app deliberately keeps three different
 /// figures separate:
 ///
-/// * **Net balance** — `signed opening + recoverable sends - all receives`.
-///   This is the current position with an entity and answers "who owes whom?".
-/// * **Recoverable outstanding** — `signed opening + recoverable sends -
-///   explicitly linked repayments`. A receive does not silently reduce this
-///   figure; the user must link it to one or more recoverable sends.
+/// * **Net balance** — `signed opening + recoverable sends - all receives +
+///   payable repayments linked from sends`. This is the current position with
+///   an entity and answers "who owes whom?" on the ledger.
+/// * **Receivable outstanding** — recoverable sends minus receives explicitly
+///   linked to them. A receive does not silently reduce this figure.
+/// * **Payable outstanding** — repayable receives (borrowed money) minus sends
+///   explicitly linked as repayments. A non-repayable receive is never payable.
 /// * **Non-recoverable expense** — sends marked as gifts/expenses. They are
 ///   part of money-out history, but never counted as receivable.
 ///
@@ -26,10 +30,12 @@ class FinanceService {
     required int signedOpeningBalancePaise,
     required int recoverableSentPaise,
     required int totalReceivedPaise,
+    int allocatedPayableRepaymentPaise = 0,
   }) {
     return signedOpeningBalancePaise +
         recoverableSentPaise -
-        totalReceivedPaise;
+        totalReceivedPaise +
+        allocatedPayableRepaymentPaise;
   }
 
   int recoverableOutstandingPaise({
@@ -45,8 +51,10 @@ class FinanceService {
   int unallocatedReceivedPaise({
     required int totalReceivedPaise,
     required int allocatedRepaymentPaise,
+    int repayableReceivedPaise = 0,
   }) {
-    final value = totalReceivedPaise - allocatedRepaymentPaise;
+    final value =
+        totalReceivedPaise - repayableReceivedPaise - allocatedRepaymentPaise;
     return value > 0 ? value : 0;
   }
 
@@ -56,6 +64,109 @@ class FinanceService {
   }) {
     final value = totalSentPaise - recoverableSentPaise;
     return value > 0 ? value : 0;
+  }
+
+  /// Explicit receivable principal still owed back, excluding opening balance.
+  int recoverablePrincipalOutstandingPaise({
+    required int recoverableSentPaise,
+    required int allocatedRepaymentPaise,
+  }) => remainingPaise(
+    originalPaise: recoverableSentPaise,
+    allocatedPaise: allocatedRepaymentPaise,
+  );
+
+  /// Explicit payable principal still to repay: borrowed receives minus sent
+  /// repayments linked to them. Ordinary (non-repayable) receives never enter.
+  int payableOutstandingPaise({
+    required int repayableReceivedPaise,
+    required int allocatedPayableRepaymentPaise,
+  }) => remainingPaise(
+    originalPaise: repayableReceivedPaise,
+    allocatedPaise: allocatedPayableRepaymentPaise,
+  );
+
+  int nonRepayableReceivedPaise({
+    required int totalReceivedPaise,
+    required int repayableReceivedPaise,
+  }) {
+    final value = totalReceivedPaise - repayableReceivedPaise;
+    return value > 0 ? value : 0;
+  }
+
+  /// Sent money not already used as a payable repayment and not lent as a
+  /// recoverable principal. Only this portion can settle borrowed money.
+  int unallocatedRepaymentSentPaise({
+    required int totalSentPaise,
+    required int recoverableSentPaise,
+    required int allocatedPayableRepaymentPaise,
+  }) {
+    final value =
+        totalSentPaise - recoverableSentPaise - allocatedPayableRepaymentPaise;
+    return value > 0 ? value : 0;
+  }
+
+  /// Signed explicit obligation position including opening balance:
+  /// positive means money still to get back, negative means money still to
+  /// repay. This is separate from ordinary sent/received totals.
+  int netObligationPaise({
+    required int signedOpeningBalancePaise,
+    required int recoverableSentPaise,
+    required int allocatedRepaymentPaise,
+    required int repayableReceivedPaise,
+    required int allocatedPayableRepaymentPaise,
+  }) {
+    return signedOpeningBalancePaise +
+        recoverableSentPaise -
+        allocatedRepaymentPaise -
+        repayableReceivedPaise +
+        allocatedPayableRepaymentPaise;
+  }
+
+  /// Currencies NAMU can record. INR is the canonical/default currency:
+  /// every stored `amount_paise` is INR paise.
+  static const List<String> supportedCurrencies = [
+    'INR',
+    'USD',
+    'EUR',
+    'GBP',
+    'AED',
+    'JPY',
+    'AUD',
+    'CAD',
+    'SGD',
+  ];
+
+  /// Minor-unit exponent per currency (digits after the decimal point).
+  static const Map<String, int> currencyExponents = {
+    'INR': 2,
+    'USD': 2,
+    'EUR': 2,
+    'GBP': 2,
+    'AED': 2,
+    'JPY': 0,
+    'AUD': 2,
+    'CAD': 2,
+    'SGD': 2,
+  };
+
+  static int minorUnitExponent(String code) =>
+      currencyExponents[code.toUpperCase()] ?? 2;
+
+  /// Converts a foreign minor amount to canonical INR paise.
+  ///
+  /// [rateMicro] is INR paise per one foreign minor unit, scaled by 1e6
+  /// (e.g. USD at ₹83.25 ⇒ 83.25 paise per cent ⇒ 83250000). Rounds half-up.
+  int convertToInrPaise({
+    required int foreignMinorAmount,
+    required int rateMicro,
+  }) {
+    if (foreignMinorAmount <= 0 || rateMicro <= 0) return 0;
+    return (foreignMinorAmount * rateMicro + 500000) ~/ 1000000;
+  }
+
+  /// Converts a major-unit amount (e.g. dollars) into minor units.
+  int toMinorUnits(double majorAmount, String code) {
+    return (majorAmount * math.pow(10, minorUnitExponent(code))).round();
   }
 
   /// Transaction-level remaining amount. Repayments are linked explicitly;
@@ -195,7 +306,8 @@ class FinanceService {
     }
     final result = grouped.entries.map((entry) {
       final items = entry.value;
-      final total = agingSummary(items).totalPaise;
+      final receivableItems = items.where((item) => item.isReceivable).toList();
+      final total = agingSummary(receivableItems).totalPaise;
       return EntityOverdueSummary(
         entityId: entry.key,
         entityName: items.first.entityName,

@@ -1,0 +1,628 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:namu/core/database/app_database.dart';
+import 'package:namu/core/utils/book_key.dart';
+import 'package:namu/core/utils/sync_ids.dart';
+import 'package:namu/features/activity/data/activity_log_repository.dart';
+import 'package:namu/features/books/data/books_repository.dart';
+import 'package:namu/features/entities/data/entity_repository.dart';
+import 'package:namu/features/settings/data/settings_repository.dart';
+import 'package:namu/features/sync/data/firestore_sync_backend.dart';
+import 'package:namu/features/sync/data/shared_book_service.dart';
+import 'package:namu/features/sync/data/sync_backend.dart';
+import 'package:namu/features/sync/data/sync_crypto.dart';
+import 'package:namu/features/transactions/data/organization_repository.dart';
+import 'package:namu/features/transactions/data/transaction_repository.dart';
+import 'package:namu/shared/models/book.dart';
+import 'package:namu/shared/models/enums.dart';
+import 'package:namu/shared/models/filters.dart';
+import 'package:namu/shared/models/ledger_entity.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+/// In-memory [SyncBackend]: the "server" both fake phones share.
+class FakeSyncBackend implements SyncBackend {
+  final Map<String, RemoteBookMeta> metas = {};
+  final Map<String, RemoteRecord> store = {};
+  final Map<String, String> _wallets = {};
+  bool ready = true;
+
+  @override
+  Future<bool> ensureReady() async => ready;
+
+  @override
+  Future<RemoteBookMeta?> fetchMeta(String walletId) async => metas[walletId];
+
+  @override
+  Future<void> saveMeta(RemoteBookMeta meta) async {
+    metas[meta.walletId] = meta;
+  }
+
+  @override
+  Future<List<RemoteRecord>> fetchRecords(String walletId, String kind) async {
+    return store.values
+        .where((r) => r.kind == kind && _wallets[r.syncId] == walletId)
+        .toList();
+  }
+
+  @override
+  Future<void> upsertRecords(
+    String walletId,
+    List<RemoteRecord> records,
+  ) async {
+    for (final record in records) {
+      store[record.syncId] = record;
+      _wallets[record.syncId] = walletId;
+    }
+  }
+}
+
+void main() {
+  late Directory tempDir;
+  late ActivityLogRepository activity;
+  late EntityRepository entities;
+  late TransactionRepository transactions;
+  late OrganizationRepository organization;
+
+  // Two "phones": separate registries (and therefore separate book files),
+  // like two real installs. The registry file name distinguishes them.
+  late BooksRepository booksA;
+  late BooksRepository booksB;
+  late FakeSyncBackend backend;
+  final now = DateTime(2025, 3, 10, 12);
+
+  SharedBookService makeService(
+    Map<String, String> secrets,
+    BooksRepository books,
+  ) => SharedBookService(
+    database: AppDatabase.instance,
+    settings: SettingsRepository(AppDatabase.instance),
+    entities: entities,
+    transactions: transactions,
+    organization: organization,
+    books: books,
+    backend: backend,
+    readSecret: (key) async => secrets[key],
+    writeSecret: (key, value) async => secrets[key] = value,
+    deleteSecret: (key) async => secrets.remove(key),
+  );
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    tempDir = await Directory.systemTemp.createTemp('namu_shared_sync_');
+    await databaseFactory.setDatabasesPath(tempDir.path);
+    booksA = BooksRepository(registryFileName: 'phone_a_books.db');
+    booksB = BooksRepository(registryFileName: 'phone_b_books.db');
+  });
+
+  setUp(() async {
+    activity = ActivityLogRepository(AppDatabase.instance);
+    entities = EntityRepository(AppDatabase.instance, activity);
+    transactions = TransactionRepository(AppDatabase.instance, activity);
+    organization = OrganizationRepository(AppDatabase.instance, activity);
+    backend = FakeSyncBackend();
+    await booksA.clearRegistryForTesting();
+    await booksB.clearRegistryForTesting();
+    final aBook = await booksA.ensureDefaultBook();
+    await booksA.switchTo(aBook);
+    await AppDatabase.instance.clearAllData();
+  });
+
+  tearDown(() async {
+    await AppDatabase.instance.close();
+  });
+
+  tearDownAll(() async {
+    await AppDatabase.instance.close();
+    await booksA.close();
+    await booksB.close();
+    await tempDir.delete(recursive: true);
+  });
+
+  Future<
+    ({LedgerBook aBook, SharedBookService serviceA, int entityId, int txId})
+  >
+  seedSharedBook(Map<String, String> secretsA) async {
+    final aBook = await booksA.activeBook();
+    final entityId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Rahul',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final txId = await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 50000,
+      paymentMode: PaymentMode.upi,
+      date: now,
+      time: '10:00',
+      description: 'Groceries',
+    );
+    final serviceA = makeService(secretsA, booksA);
+    await serviceA.shareCurrentBook(password: 'bookpass1');
+    return (aBook: aBook, serviceA: serviceA, entityId: entityId, txId: txId);
+  }
+
+  test('share then join mirrors data with identical sync IDs; edits, trash and '
+      'purge propagate (last-write-wins)', () async {
+    final secretsA = <String, String>{};
+    final seeded = await seedSharedBook(secretsA);
+    final stateA = await seeded.serviceA.state();
+    expect(stateA.enabled, isTrue);
+    final wallet = stateA.walletId!;
+    expect(SyncIds.isValidWalletId(stateA.formattedWalletId), isTrue);
+    expect((await booksA.byWalletId(wallet))?.id, seeded.aBook.id);
+
+    // Nothing readable at rest on the "server".
+    final allEnc = backend.store.values.expand((r) => r.enc.values).join(' ');
+    expect(allEnc.contains('Groceries'), isFalse);
+    expect(allEnc.contains('Rahul'), isFalse);
+
+    final aTx = await transactions.getById(seeded.txId);
+    final aSyncId = aTx!.syncId;
+
+    // --- Phone B joins ---
+    final serviceB = makeService(<String, String>{}, booksB);
+    final joined = await serviceB.joinBook(
+      walletIdInput: stateA.formattedWalletId!,
+      password: 'bookpass1',
+    );
+    expect((await booksB.byWalletId(wallet))?.id, joined.id);
+
+    final bTxs = await transactions.query(const TransactionFilter());
+    expect(bTxs, hasLength(1));
+    expect(bTxs.single.syncId, aSyncId);
+    expect(bTxs.single.amountPaise, 50000);
+    expect(bTxs.single.description, 'Groceries');
+    expect(bTxs.single.entityName, 'Rahul');
+
+    // --- B edits the amount; A pulls it ---
+    final bTx = bTxs.single;
+    await transactions.update(
+      id: bTx.id,
+      entityId: bTx.entityId,
+      type: bTx.type,
+      amountPaise: 75000,
+      paymentModeKey: bTx.paymentModeKey,
+      date: bTx.date,
+      time: bTx.time,
+      description: bTx.description,
+      isRecoverable: bTx.isRecoverable,
+      isRepayable: bTx.isRepayable,
+    );
+    await serviceB.syncNow();
+    await booksA.switchTo(seeded.aBook);
+    await seeded.serviceA.syncNow();
+    final aAfterEdit = await transactions.getById(seeded.txId);
+    expect(aAfterEdit!.amountPaise, 75000);
+
+    // --- B trashes it; A sees it in trash (restorable) ---
+    await booksB.switchTo(joined);
+    await transactions.delete(bTx.id);
+    await serviceB.syncNow();
+    await booksA.switchTo(seeded.aBook);
+    await seeded.serviceA.syncNow();
+    expect(await transactions.getById(seeded.txId), isNull);
+    final aDeleted = await transactions.listDeleted();
+    expect(aDeleted.map((t) => t.syncId), contains(aSyncId));
+
+    // --- A purges it; B's copy is hard-deleted via tombstone ---
+    await transactions.purge(seeded.txId);
+    await seeded.serviceA.syncNow();
+    await booksB.switchTo(joined);
+    await serviceB.syncNow();
+    expect(await transactions.getById(bTx.id), isNull);
+    expect(await transactions.listDeleted(), isEmpty);
+  });
+
+  test('join rejects a wrong password and a malformed Wallet ID', () async {
+    final seeded = await seedSharedBook(<String, String>{});
+    final wallet = (await seeded.serviceA.state()).formattedWalletId!;
+    final serviceB = makeService(<String, String>{}, booksB);
+
+    await expectLater(
+      serviceB.joinBook(walletIdInput: wallet, password: 'wrong-pass'),
+      throwsA(isA<SyncCryptoException>()),
+    );
+    await expectLater(
+      serviceB.joinBook(walletIdInput: 'not-a-wallet', password: 'bookpass1'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      serviceB.joinBook(
+        walletIdInput: 'ABCD-EFGH-JKMN', // valid shape, unknown book
+        password: 'bookpass1',
+      ),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('a stale local edit does not overwrite a newer remote edit', () async {
+    final seeded = await seedSharedBook(<String, String>{});
+    final wallet = (await seeded.serviceA.state()).walletId!;
+    final serviceB = makeService(<String, String>{}, booksB);
+    final joined = await serviceB.joinBook(
+      walletIdInput: wallet,
+      password: 'bookpass1',
+    );
+    final bTx = (await transactions.query(const TransactionFilter())).single;
+
+    // B edits and syncs: remote now holds the newest version.
+    await transactions.update(
+      id: bTx.id,
+      entityId: bTx.entityId,
+      type: bTx.type,
+      amountPaise: 30000,
+      paymentModeKey: bTx.paymentModeKey,
+      date: bTx.date,
+      time: bTx.time,
+      description: 'B newest',
+      isRecoverable: bTx.isRecoverable,
+      isRepayable: bTx.isRepayable,
+    );
+    await serviceB.syncNow();
+    final remoteMs = backend.store[bTx.syncId]!.updatedAtMs;
+
+    // A edits locally but with an older timestamp (clock skew / stale phone),
+    // then syncs: the newer remote edit must win, not A's stale one.
+    await booksA.switchTo(seeded.aBook);
+    final aTx = (await transactions.getById(seeded.txId))!;
+    await transactions.update(
+      id: aTx.id,
+      entityId: aTx.entityId,
+      type: aTx.type,
+      amountPaise: 20000,
+      paymentModeKey: aTx.paymentModeKey,
+      date: aTx.date,
+      time: aTx.time,
+      description: 'A stale',
+      isRecoverable: aTx.isRecoverable,
+      isRepayable: aTx.isRepayable,
+    );
+    final db = await AppDatabase.instance.database;
+    final staleIso = DateTime.fromMillisecondsSinceEpoch(
+      remoteMs - 60000,
+      isUtc: true,
+    ).toIso8601String();
+    await db.update(
+      'transactions',
+      {'updated_at': staleIso},
+      where: 'id = ?',
+      whereArgs: [seeded.txId],
+    );
+
+    await seeded.serviceA.syncNow();
+    final aAfter = await transactions.getById(seeded.txId);
+    expect(aAfter!.amountPaise, 30000);
+    expect(aAfter.description, 'B newest');
+
+    // And B still has its own newest value (A's stale push was skipped).
+    await booksB.switchTo(joined);
+    await serviceB.syncNow();
+    final bAfter = await transactions.getById(bTx.id);
+    expect(bAfter!.amountPaise, 30000);
+  });
+
+  test('a virtual book is created once and joined with a single key', () async {
+    final serviceA = makeService(<String, String>{}, booksA);
+    final created = await serviceA.createVirtualBook(
+      name: 'Family ledger',
+      secret: 'fixed-strong-secret',
+    );
+
+    expect(created.book.isVirtual, isTrue);
+    expect((await booksA.byId(created.book.id))!.kind, BookKind.virtual);
+    final parsed = BookKeyCodec.decode(created.key);
+    expect(parsed.secret, 'fixed-strong-secret');
+    expect(
+      parsed.formattedWalletId,
+      (await serviceA.state()).formattedWalletId,
+    );
+    expect(await serviceA.currentBookKey(), created.key);
+
+    // The owner enters the first transaction in the new virtual book.
+    final entityId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Ravi',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 12000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:15',
+      description: 'Lunch',
+    );
+    await serviceA.syncNow();
+
+    // A second person joins with only the copied key.
+    final serviceB = makeService(<String, String>{}, booksB);
+    final joined = await serviceB.joinVirtualBook(key: created.key);
+    expect(joined.isVirtual, isTrue);
+    // The returned book is the fresh registry row, Wallet ID included.
+    expect(joined.walletId, parsed.walletId);
+    expect((await booksB.byId(joined.id))!.kind, BookKind.virtual);
+
+    final bTxs = await transactions.query(const TransactionFilter());
+    expect(bTxs, hasLength(1));
+    expect(bTxs.single.description, 'Lunch');
+    expect(bTxs.single.entityName, 'Ravi');
+    expect(await serviceB.currentBookKey(), created.key);
+
+    // And either person can keep managing it afterwards.
+    await transactions.update(
+      id: bTxs.single.id,
+      entityId: bTxs.single.entityId,
+      type: bTxs.single.type,
+      amountPaise: 15000,
+      paymentModeKey: bTxs.single.paymentModeKey,
+      date: bTxs.single.date,
+      time: bTxs.single.time,
+      description: 'Lunch',
+      isRecoverable: bTxs.single.isRecoverable,
+      isRepayable: bTxs.single.isRepayable,
+    );
+    await serviceB.syncNow();
+    await booksA.switchTo(created.book);
+    await serviceA.syncNow();
+    expect(
+      (await transactions.query(const TransactionFilter())).single.amountPaise,
+      15000,
+    );
+  });
+
+  test('member names travel with transactions between phones', () async {
+    final serviceA = makeService(<String, String>{}, booksA);
+    final created = await serviceA.createVirtualBook(
+      name: 'Family ledger',
+      secret: 'fixed-strong-secret',
+      memberName: 'Asha',
+    );
+    final entityId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Ravi',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    final lunchId = await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 12000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:15',
+      description: 'Lunch',
+    );
+    // Stamped locally at creation from the book's member name.
+    expect((await transactions.getById(lunchId))!.createdBy, 'Asha');
+    await serviceA.syncNow();
+
+    // The friend joins with their own name; Asha's entry keeps her name.
+    final serviceB = makeService(<String, String>{}, booksB);
+    await serviceB.joinVirtualBook(key: created.key, memberName: 'Ravi');
+    final bTxs = await transactions.query(const TransactionFilter());
+    expect(bTxs.single.description, 'Lunch');
+    expect(bTxs.single.createdBy, 'Asha');
+    expect(bTxs.single.hasCreator, isTrue);
+
+    // Ravi adds an entry; it is stamped with his name and syncs back to Asha.
+    await transactions.create(
+      entityId: bTxs.single.entityId,
+      type: TransactionType.send,
+      amountPaise: 8000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '19:00',
+      description: 'Dinner',
+    );
+    await serviceB.syncNow();
+    await booksA.switchTo(created.book);
+    await serviceA.syncNow();
+    final byDescription = {
+      for (final t in await transactions.query(const TransactionFilter()))
+        t.description: t.createdBy,
+    };
+    expect(byDescription['Lunch'], 'Asha');
+    expect(byDescription['Dinner'], 'Ravi');
+  });
+
+  test('Firestore collection names match the security rules (plural)', () {
+    // firestore.rules only allows shared_books/{id}/entities and
+    // /transactions. The sync engine kinds are singular, so the backend must
+    // translate — otherwise every real-device push/pull is denied while the
+    // in-memory fake (which never sees real paths) still passes.
+    expect(FirestoreSyncBackend.collectionNameForKind('entity'), 'entities');
+    expect(FirestoreSyncBackend.collectionNameForKind('entities'), 'entities');
+    expect(
+      FirestoreSyncBackend.collectionNameForKind('transaction'),
+      'transactions',
+    );
+    expect(
+      FirestoreSyncBackend.collectionNameForKind('transactions'),
+      'transactions',
+    );
+  });
+
+  test('sync records survive map serialization round-trip', () {
+    final meta = RemoteBookMeta(
+      walletId: 'ABCDEFGHJKMN',
+      saltBase64: 'c2FsdA==',
+      verifier: const {'nonce': 'AA', 'mac': 'BB'},
+      displayName: 'Family',
+      createdAtMs: 1,
+      updatedAtMs: 2,
+    );
+    final metaBack = RemoteBookMeta.fromMap(meta.toMap());
+    expect(metaBack.walletId, meta.walletId);
+    expect(metaBack.saltBase64, meta.saltBase64);
+    expect(metaBack.verifier, meta.verifier);
+    expect(metaBack.displayName, 'Family');
+
+    const record = RemoteRecord(
+      syncId: '11111111-2222-4333-8444-555555555555',
+      kind: 'transaction',
+      updatedAtMs: 42,
+      enc: {'nonce': 'AA', 'mac': 'BB', 'cipher': 'CC'},
+    );
+    final back = RemoteRecord.fromMap(record.syncId, record.toMap());
+    expect(back.syncId, record.syncId);
+    expect(back.kind, record.kind);
+    expect(back.updatedAtMs, 42);
+    expect(back.deleted, isFalse);
+    expect(back.enc, record.enc);
+
+    final tombstone = RemoteRecord.fromMap(
+      'uuid2',
+      const RemoteRecord(
+        syncId: 'uuid2',
+        kind: 'entity',
+        updatedAtMs: 7,
+        deleted: true,
+      ).toMap(),
+    );
+    expect(tombstone.deleted, isTrue);
+    expect(tombstone.enc, isEmpty);
+  });
+
+  test('one undecodable record does not block the rest of the pull', () async {
+    final serviceA = makeService(<String, String>{}, booksA);
+    final created = await serviceA.createVirtualBook(
+      name: 'Family ledger',
+      secret: 'fixed-strong-secret',
+    );
+    final entityId = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Ravi',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 12000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:15',
+      description: 'Good lunch',
+    );
+    final badTxId = await transactions.create(
+      entityId: entityId,
+      type: TransactionType.send,
+      amountPaise: 5000,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '10:00',
+      description: 'Broken entry',
+    );
+    await serviceA.syncNow();
+
+    // Damage the server copy of one record, as a truncated upload would.
+    final aBad = (await transactions.getById(badTxId))!;
+    final badSyncId = aBad.syncId!;
+    final damaged = backend.store[badSyncId]!;
+    backend.store[badSyncId] = RemoteRecord(
+      syncId: damaged.syncId,
+      kind: damaged.kind,
+      updatedAtMs: damaged.updatedAtMs,
+      enc: const {'nonce': 'AA', 'mac': 'AA', 'cipher': 'AA'},
+    );
+
+    final serviceB = makeService(<String, String>{}, booksB);
+    // The join reports the damaged record, but the good entry still arrives
+    // instead of the whole book coming down empty.
+    await expectLater(
+      serviceB.joinVirtualBook(key: created.key),
+      throwsStateError,
+    );
+    final descriptions = (await transactions.query(const TransactionFilter()))
+        .map((t) => t.description ?? '');
+    expect(descriptions, contains('Good lunch'));
+    expect(descriptions, isNot(contains('Broken entry')));
+  });
+
+  test(
+    'quiet sync covers every virtual book and restores the open book',
+    () async {
+      final secretsA = <String, String>{};
+      final serviceA = makeService(secretsA, booksA);
+      final family = await serviceA.createVirtualBook(
+        name: 'Family ledger',
+        secret: 'family-strong-secret',
+      );
+      await entities.create(
+        LedgerEntity(
+          type: EntityType.person,
+          name: 'Ravi',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await serviceA.syncNow();
+
+      final defaultBook = await booksA.ensureDefaultBook();
+      await booksA.switchTo(defaultBook);
+      final club = await serviceA.createVirtualBook(
+        name: 'Club ledger',
+        secret: 'club-strong-secret',
+      );
+      await entities.create(
+        LedgerEntity(
+          type: EntityType.person,
+          name: 'Neha',
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      await serviceA.syncNow();
+
+      // Keys are available from any row, even while another book is open.
+      expect(await serviceA.keyForBook(family.book), family.key);
+      expect(await serviceA.keyForBook(club.book), club.key);
+
+      // A second phone changes only the Family book.
+      final serviceB = makeService(<String, String>{}, booksB);
+      await serviceB.joinVirtualBook(key: family.key);
+      final later = now.add(const Duration(minutes: 1));
+      await entities.create(
+        LedgerEntity(
+          type: EntityType.person,
+          name: 'Remote friend',
+          createdAt: later,
+          updatedAt: later,
+        ),
+      );
+      await serviceB.syncNow();
+
+      await booksA.switchTo(defaultBook);
+      final results = await serviceA.syncAllVirtualBooksQuietly();
+      expect(results.keys, containsAll(<int>[family.book.id, club.book.id]));
+      expect((await booksA.activeBook()).id, defaultBook.id);
+
+      await booksA.switchTo(family.book);
+      final familyNames = (await entities.rawEntities())
+          .map((row) => row['name'])
+          .toSet();
+      expect(familyNames, contains('Remote friend'));
+
+      await booksA.switchTo(club.book);
+      final clubNames = (await entities.rawEntities())
+          .map((row) => row['name'])
+          .toSet();
+      expect(clubNames, contains('Neha'));
+      expect(clubNames, isNot(contains('Remote friend')));
+    },
+  );
+}

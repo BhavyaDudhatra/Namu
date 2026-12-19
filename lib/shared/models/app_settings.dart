@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/l10n/app_strings.dart';
 
 enum ThemePreference { system, light, dark }
 
@@ -42,6 +43,10 @@ class AppSettings {
     this.biometricEnabled = false,
     this.reminderTime = AppConstants.defaultReminderTime,
     this.lastBackupAt,
+    this.autoLocalBackupEnabled = false,
+    this.language = AppLanguage.en,
+    this.lockTimeoutMinutes = 0,
+    this.activePinProfileName,
   });
 
   final ThemePreference theme;
@@ -51,6 +56,12 @@ class AppSettings {
   final bool biometricEnabled;
   final String reminderTime;
   final DateTime? lastBackupAt;
+  final bool autoLocalBackupEnabled;
+  final AppLanguage language;
+
+  /// Minutes the app may stay unlocked in the background (0 = lock at once).
+  final int lockTimeoutMinutes;
+  final String? activePinProfileName;
 
   AppSettings copyWith({
     ThemePreference? theme,
@@ -60,6 +71,10 @@ class AppSettings {
     bool? biometricEnabled,
     String? reminderTime,
     DateTime? lastBackupAt,
+    bool? autoLocalBackupEnabled,
+    AppLanguage? language,
+    int? lockTimeoutMinutes,
+    String? activePinProfileName,
   }) {
     return AppSettings(
       theme: theme ?? this.theme,
@@ -69,6 +84,11 @@ class AppSettings {
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
       reminderTime: reminderTime ?? this.reminderTime,
       lastBackupAt: lastBackupAt ?? this.lastBackupAt,
+      autoLocalBackupEnabled:
+          autoLocalBackupEnabled ?? this.autoLocalBackupEnabled,
+      language: language ?? this.language,
+      lockTimeoutMinutes: lockTimeoutMinutes ?? this.lockTimeoutMinutes,
+      activePinProfileName: activePinProfileName ?? this.activePinProfileName,
     );
   }
 }

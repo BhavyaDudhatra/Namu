@@ -32,6 +32,10 @@ class RestoreResult {
     this.recurringRules = 0,
     this.recurringOccurrences = 0,
     this.templates = 0,
+    this.quickSpends = 0,
+    this.payableAllocations = 0,
+    this.entityGroups = 0,
+    this.entityPhones = 0,
     required this.preRestoreBackupPath,
   });
 
@@ -45,6 +49,10 @@ class RestoreResult {
   final int recurringRules;
   final int recurringOccurrences;
   final int templates;
+  final int quickSpends;
+  final int payableAllocations;
+  final int entityGroups;
+  final int entityPhones;
   final String? preRestoreBackupPath;
 }
 
@@ -78,6 +86,11 @@ class BackupService {
     final tables = <String, List<Map<String, Object?>>>{
       'profiles': await db.query('profiles', orderBy: 'id ASC'),
       'entities': await db.query('entities', orderBy: 'id ASC'),
+      'entity_groups': await db.query('entity_groups', orderBy: 'id ASC'),
+      'entity_phones': await db.query(
+        'entity_phones',
+        orderBy: 'entity_id ASC, position ASC, id ASC',
+      ),
       'transactions': await db.query('transactions', orderBy: 'id ASC'),
       'attachments': await db.query('attachments', orderBy: 'id ASC'),
       'reminders': await db.query('reminders', orderBy: 'id ASC'),
@@ -85,6 +98,10 @@ class BackupService {
       'settings': await db.query('settings', orderBy: 'id ASC'),
       'receivable_allocations': await db.query(
         'receivable_allocations',
+        orderBy: 'id ASC',
+      ),
+      'payable_allocations': await db.query(
+        'payable_allocations',
         orderBy: 'id ASC',
       ),
       'categories': await db.query('categories', orderBy: 'id ASC'),
@@ -111,6 +128,7 @@ class BackupService {
         'template_tags',
         orderBy: 'template_id ASC, tag_id ASC',
       ),
+      'quick_spends': await db.query('quick_spends', orderBy: 'id ASC'),
     };
 
     // Copy attachment files into the archive and make every stored path
@@ -143,11 +161,14 @@ class BackupService {
 
     final counts = <String, int>{
       'entities': tables['entities']!.length,
+      'entityGroups': tables['entity_groups']!.length,
+      'entityPhones': tables['entity_phones']!.length,
       'transactions': tables['transactions']!.length,
       'attachments': archivedFiles,
       'reminders': tables['reminders']!.length,
       'activityLogs': tables['activity_logs']!.length,
       'receivableAllocations': tables['receivable_allocations']!.length,
+      'payableAllocations': tables['payable_allocations']!.length,
       'categories': tables['categories']!.length,
       'tags': tables['tags']!.length,
       'transactionTags': tables['transaction_tags']!.length,
@@ -155,6 +176,7 @@ class BackupService {
       'recurringRules': tables['recurring_rules']!.length,
       'recurringOccurrences': tables['recurring_occurrences']!.length,
       'templates': tables['transaction_templates']!.length,
+      'quickSpends': tables['quick_spends']!.length,
     };
 
     final manifest = <String, Object?>{
@@ -221,6 +243,62 @@ class BackupService {
     return file.path;
   }
 
+  /// How often the scheduled local backup runs.
+  static const Duration autoBackupInterval = Duration(days: 7);
+
+  /// True when no backup exists yet or the last one is at least
+  /// [autoBackupInterval] old.
+  static bool autoBackupDue(DateTime? lastBackupAt, DateTime now) {
+    if (lastBackupAt == null) return true;
+    return now.difference(lastBackupAt) >= autoBackupInterval;
+  }
+
+  /// Creates a scheduled backup in app-private storage when due, prunes old
+  /// automatic backups (keeping the newest few), records the completion time
+  /// and returns the file path. Returns null when disabled or not due.
+  /// Intended to run best-effort at app startup; failures must not block UI.
+  Future<String?> createAutoBackupIfDue({
+    required bool enabled,
+    DateTime? lastBackupAt,
+    DateTime? now,
+  }) async {
+    if (!enabled) return null;
+    final reference = now ?? DateTime.now();
+    if (!autoBackupDue(lastBackupAt, reference)) return null;
+
+    final bytes = await createBackupBytes();
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docs.path, AppConstants.backupsFolder));
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final file = File(
+      p.join(dir.path, 'NAMU_auto_backup_${_fileStamp(reference)}.namu.zip'),
+    );
+    await file.writeAsBytes(bytes, flush: true);
+
+    // Keep only the newest five automatic backups on this device.
+    final automatic =
+        dir
+            .listSync()
+            .whereType<File>()
+            .where((f) => p.basename(f.path).startsWith('NAMU_auto_backup_'))
+            .toList()
+          ..sort((a, b) => b.path.compareTo(a.path));
+    for (final old in automatic.skip(5)) {
+      try {
+        await old.delete();
+      } catch (_) {
+        // Pruning is best-effort; a locked old file must not fail startup.
+      }
+    }
+
+    final db = await _database.database;
+    await db.insert('settings', {
+      'setting_key': AppConstants.settingLastBackupAt,
+      'setting_value': reference.toUtc().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    return file.path;
+  }
+
   /// Validates and restores a backup. Data is only cleared after the archive
   /// has been fully parsed. A safety backup of current data is created when
   /// [makeSafetyBackup] is true.
@@ -277,13 +355,16 @@ class BackupService {
     final tables = <String, List<Map<String, Object?>>>{};
     for (final key in const [
       'profiles',
+      'entity_groups',
       'entities',
+      'entity_phones',
       'transactions',
       'attachments',
       'reminders',
       'activity_logs',
       'settings',
       'receivable_allocations',
+      'payable_allocations',
       'categories',
       'tags',
       'transaction_tags',
@@ -293,6 +374,7 @@ class BackupService {
       'recurring_occurrences',
       'transaction_templates',
       'template_tags',
+      'quick_spends',
     ]) {
       tables[key] = _readRows(tablesValue[key]);
     }
@@ -301,6 +383,7 @@ class BackupService {
     // keys. Validate the restored relationships before inserting so a hand
     // edited or partial archive cannot leave orphaned links behind.
     _prepareTemplateRows(tables);
+    _preparePayableRows(tables);
 
     // Write attachment files first. If anything fails here, the live database
     // is still untouched.
@@ -348,11 +431,14 @@ class BackupService {
     }
 
     await db.transaction((txn) async {
+      await txn.delete('entity_phones');
       await txn.delete('template_tags');
       await txn.delete('transaction_templates');
+      await txn.delete('quick_spends');
       await txn.delete('recurring_occurrences');
       await txn.delete('recurring_rule_tags');
       await txn.delete('recurring_rules');
+      await txn.delete('payable_allocations');
       await txn.delete('receivable_allocations');
       await txn.delete('transaction_tags');
       await txn.delete('attachments');
@@ -362,6 +448,7 @@ class BackupService {
       await txn.delete('categories');
       await txn.delete('payment_modes');
       await txn.delete('entities');
+      await txn.delete('entity_groups');
       await txn.delete('activity_logs');
       await txn.delete('profiles');
       await txn.delete('settings');
@@ -378,14 +465,23 @@ class BackupService {
       for (final row in tables['payment_modes']!) {
         await _insertRestored(txn, 'payment_modes', row);
       }
+      for (final row in tables['entity_groups']!) {
+        await _insertRestored(txn, 'entity_groups', row);
+      }
       for (final row in tables['entities']!) {
         await _insertRestored(txn, 'entities', row);
+      }
+      for (final row in tables['entity_phones']!) {
+        await _insertRestored(txn, 'entity_phones', row);
       }
       for (final row in tables['transaction_templates']!) {
         await _insertRestored(txn, 'transaction_templates', row);
       }
       for (final row in tables['template_tags']!) {
         await _insertRestored(txn, 'template_tags', row);
+      }
+      for (final row in tables['quick_spends']!) {
+        await _insertRestored(txn, 'quick_spends', row);
       }
       for (final row in tables['transactions']!) {
         await _insertRestored(txn, 'transactions', row);
@@ -413,6 +509,9 @@ class BackupService {
       }
       for (final row in tables['receivable_allocations']!) {
         await _insertRestored(txn, 'receivable_allocations', row);
+      }
+      for (final row in tables['payable_allocations']!) {
+        await _insertRestored(txn, 'payable_allocations', row);
       }
       for (final row in tables['recurring_occurrences']!) {
         await _insertRestored(txn, 'recurring_occurrences', row);
@@ -452,6 +551,10 @@ class BackupService {
       recurringRules: tables['recurring_rules']!.length,
       recurringOccurrences: tables['recurring_occurrences']!.length,
       templates: tables['transaction_templates']!.length,
+      quickSpends: tables['quick_spends']!.length,
+      payableAllocations: tables['payable_allocations']!.length,
+      entityGroups: tables['entity_groups']!.length,
+      entityPhones: tables['entity_phones']!.length,
       preRestoreBackupPath: safetyPath,
     );
   }
@@ -545,6 +648,56 @@ class BackupService {
       links.add({'template_id': templateId, 'tag_id': tagId});
     }
     tables['template_tags'] = links;
+  }
+
+  /// Normalizes obligation flags and drops payable links that cannot be
+  /// valid in the restored data. Older backups have no payable rows and no
+  /// `is_repayable` column value; those transactions restore as ordinary
+  /// non-repayable receives.
+  static void _preparePayableRows(
+    Map<String, List<Map<String, Object?>>> tables,
+  ) {
+    final byId = <int, Map<String, Object?>>{};
+    for (final row in tables['transactions']!) {
+      final id = (row['id'] as num?)?.toInt();
+      if (id == null) continue;
+      final isReceive = row['transaction_type'] == 'receive';
+      final repayable =
+          isReceive && ((row['is_repayable'] as num?)?.toInt() ?? 0) == 1;
+      row['is_repayable'] = repayable ? 1 : 0;
+      byId[id] = row;
+    }
+
+    final rows = <Map<String, Object?>>[];
+    for (final row in tables['payable_allocations']!) {
+      final payableId = (row['payable_transaction_id'] as num?)?.toInt();
+      final repaymentId = (row['repayment_transaction_id'] as num?)?.toInt();
+      final amount = (row['allocated_amount_paise'] as num?)?.toInt() ?? 0;
+      if (payableId == null || repaymentId == null || amount <= 0) continue;
+      final payable = byId[payableId];
+      final repayment = byId[repaymentId];
+      if (payable == null || repayment == null) continue;
+      if (payable['transaction_type'] != 'receive' ||
+          ((payable['is_repayable'] as num?)?.toInt() ?? 0) != 1) {
+        continue;
+      }
+      if (repayment['transaction_type'] != 'send' ||
+          ((repayment['is_recoverable'] as num?)?.toInt() ?? 1) != 0) {
+        continue;
+      }
+      if (((payable['entity_id'] as num?)?.toInt()) !=
+          ((repayment['entity_id'] as num?)?.toInt())) {
+        continue;
+      }
+      rows.add({
+        'id': (row['id'] as num?)?.toInt(),
+        'payable_transaction_id': payableId,
+        'repayment_transaction_id': repaymentId,
+        'allocated_amount_paise': amount,
+        'created_at': row['created_at'] as String? ?? '',
+      });
+    }
+    tables['payable_allocations'] = rows;
   }
 
   ArchiveFile? _find(Archive archive, String name) {

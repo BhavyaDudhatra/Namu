@@ -2,6 +2,25 @@ import '../models/enums.dart';
 
 const Object _unset = Object();
 
+/// Explicit lending/borrowing obligation filter for transaction history.
+enum ObligationFilter {
+  all,
+  recoverable,
+  nonRecoverable,
+  repayable,
+  nonRepayable,
+}
+
+extension ObligationFilterX on ObligationFilter {
+  String get label => switch (this) {
+    ObligationFilter.all => 'All obligations',
+    ObligationFilter.recoverable => 'Recoverable sends',
+    ObligationFilter.nonRecoverable => 'Non-recoverable sends',
+    ObligationFilter.repayable => 'Repayable receives',
+    ObligationFilter.nonRepayable => 'Non-repayable receives',
+  };
+}
+
 enum TransactionSort { newest, oldest, highestAmount, lowestAmount }
 
 extension TransactionSortX on TransactionSort {
@@ -29,6 +48,8 @@ class TransactionFilter {
     this.minAmountPaise,
     this.maxAmountPaise,
     this.query = '',
+    this.obligation = ObligationFilter.all,
+    this.currencyCode,
     this.sort = TransactionSort.newest,
   });
 
@@ -47,6 +68,8 @@ class TransactionFilter {
   final int? minAmountPaise;
   final int? maxAmountPaise;
   final String query;
+  final ObligationFilter obligation;
+  final String? currencyCode;
   final TransactionSort sort;
 
   int get activeCount {
@@ -64,6 +87,8 @@ class TransactionFilter {
     if (location != null && location!.trim().isNotEmpty) count++;
     if (minAmountPaise != null) count++;
     if (maxAmountPaise != null) count++;
+    if (obligation != ObligationFilter.all) count++;
+    if (currencyCode != null) count++;
     return count;
   }
 
@@ -83,6 +108,8 @@ class TransactionFilter {
     Object? minAmountPaise = _unset,
     Object? maxAmountPaise = _unset,
     String? query,
+    ObligationFilter? obligation,
+    Object? currencyCode = _unset,
     TransactionSort? sort,
   }) {
     return TransactionFilter(
@@ -117,6 +144,10 @@ class TransactionFilter {
           ? this.maxAmountPaise
           : maxAmountPaise as int?,
       query: query ?? this.query,
+      obligation: obligation ?? this.obligation,
+      currencyCode: identical(currencyCode, _unset)
+          ? this.currencyCode
+          : currencyCode as String?,
       sort: sort ?? this.sort,
     );
   }
@@ -201,6 +232,36 @@ class ReportFilter {
     return preset.label;
   }
 
+  Map<String, Object?> toMap() => {
+    'preset': preset.name,
+    'customStart': customStart?.toIso8601String(),
+    'customEnd': customEnd?.toIso8601String(),
+    'entityType': entityType?.name,
+  };
+
+  factory ReportFilter.fromMap(Map<String, Object?> map) {
+    ReportDatePreset presetFor(Object? value) {
+      for (final preset in ReportDatePreset.values) {
+        if (preset.name == value) return preset;
+      }
+      return ReportDatePreset.thisMonth;
+    }
+
+    EntityType? entityTypeFor(Object? value) {
+      for (final type in EntityType.values) {
+        if (type.name == value) return type;
+      }
+      return null;
+    }
+
+    return ReportFilter(
+      preset: presetFor(map['preset']),
+      customStart: DateTime.tryParse(map['customStart'] as String? ?? ''),
+      customEnd: DateTime.tryParse(map['customEnd'] as String? ?? ''),
+      entityType: entityTypeFor(map['entityType']),
+    );
+  }
+
   ReportFilter copyWith({
     ReportDatePreset? preset,
     DateTime? customStart,
@@ -214,6 +275,30 @@ class ReportFilter {
       entityType: identical(entityType, _unset)
           ? this.entityType
           : entityType as EntityType?,
+    );
+  }
+}
+
+/// A named [ReportFilter] persisted in local settings. Relative presets
+/// (today/this month/…) keep their meaning when re-applied later; custom
+/// ranges store absolute dates.
+class SavedReportFilter {
+  const SavedReportFilter({required this.name, required this.filter});
+
+  final String name;
+  final ReportFilter filter;
+
+  Map<String, Object?> toMap() => {'name': name, 'filter': filter.toMap()};
+
+  factory SavedReportFilter.fromMap(Map<String, Object?> map) {
+    final rawFilter = map['filter'];
+    return SavedReportFilter(
+      name: (map['name'] as String? ?? '').trim(),
+      filter: rawFilter is Map
+          ? ReportFilter.fromMap(
+              rawFilter.map((key, value) => MapEntry(key.toString(), value)),
+            )
+          : const ReportFilter(),
     );
   }
 }

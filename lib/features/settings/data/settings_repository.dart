@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/database/app_database.dart';
+import '../../../shared/models/filters.dart';
 
 /// Simple key/value access to the local settings table.
 class SettingsRepository {
@@ -65,8 +68,67 @@ class SettingsRepository {
   Future<void> setNotificationsEnabled(bool value) =>
       set(AppConstants.settingNotifications, value ? '1' : '0');
 
+  Future<bool> autoLocalBackupEnabled() async =>
+      (await get(AppConstants.settingAutoLocalBackup)) == '1';
+
+  Future<void> setAutoLocalBackupEnabled(bool value) =>
+      set(AppConstants.settingAutoLocalBackup, value ? '1' : '0');
+
+  Future<void> setLanguage(String code) =>
+      set(AppConstants.settingLanguage, code);
+
   Future<void> setProfileName(String value) =>
       set(AppConstants.settingProfileName, value);
+
+  /// Saved report filters, stored as one JSON settings value. Corrupt or
+  /// missing data simply yields an empty list.
+  Future<List<SavedReportFilter>> savedReportFilters() async {
+    final raw = await get(AppConstants.settingSavedReportFilters);
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      return decoded
+          .whereType<Map>()
+          .map(
+            (item) => SavedReportFilter.fromMap(
+              item.map((key, value) => MapEntry(key.toString(), value)),
+            ),
+          )
+          .where((saved) => saved.name.isNotEmpty)
+          .toList(growable: false);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveSavedReportFilters(List<SavedReportFilter> filters) async {
+    await set(
+      AppConstants.settingSavedReportFilters,
+      jsonEncode(filters.map((f) => f.toMap()).toList()),
+    );
+  }
+
+  /// Adds or replaces (case-insensitively) a saved filter by name.
+  Future<void> addSavedReportFilter(String name, ReportFilter filter) async {
+    final clean = name.trim();
+    if (clean.isEmpty) return;
+    final existing = await savedReportFilters();
+    final updated = [
+      for (final saved in existing)
+        if (saved.name.toLowerCase() != clean.toLowerCase()) saved,
+      SavedReportFilter(name: clean, filter: filter),
+    ];
+    await saveSavedReportFilters(updated);
+  }
+
+  Future<void> deleteSavedReportFilter(String name) async {
+    final existing = await savedReportFilters();
+    await saveSavedReportFilters([
+      for (final saved in existing)
+        if (saved.name.toLowerCase() != name.trim().toLowerCase()) saved,
+    ]);
+  }
 
   Future<List<Map<String, Object?>>> rawSettings() async {
     final db = await _database.database;

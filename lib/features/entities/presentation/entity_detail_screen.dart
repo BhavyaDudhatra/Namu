@@ -1,6 +1,10 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/services/csv_service.dart';
 import '../../../core/services/excel_export_service.dart';
 import '../../../core/services/pdf_export_service.dart';
 import '../../../core/theme/app_colors.dart';
@@ -20,6 +24,26 @@ import '../../transactions/presentation/transaction_detail_screen.dart';
 import '../../transactions/presentation/transaction_form_screen.dart';
 import '../data/entity_repository.dart';
 import 'entity_form_screen.dart';
+
+/// Inclusive date-range filter used by custom-period statements. Null bounds
+/// leave that side open; both null returns the list unchanged.
+List<LedgerTransaction> filterTransactionsByPeriod(
+  List<LedgerTransaction> transactions,
+  DateTime? start,
+  DateTime? end,
+) {
+  if (start == null && end == null) return transactions;
+  final from = start == null ? null : AppDate.dateOnly(start);
+  final to = end == null ? null : AppDate.dateOnly(end);
+  return transactions
+      .where((transaction) {
+        final date = AppDate.dateOnly(transaction.date);
+        if (from != null && date.isBefore(from)) return false;
+        if (to != null && date.isAfter(to)) return false;
+        return true;
+      })
+      .toList(growable: false);
+}
 
 class EntityDetailScreen extends ConsumerStatefulWidget {
   const EntityDetailScreen({super.key, required this.entityId});
@@ -90,6 +114,20 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
                   label: 'Export PDF statement',
                 ),
               ),
+              const PopupMenuItem(
+                value: 'csv',
+                child: _MenuRow(
+                  icon: Icons.table_view_outlined,
+                  label: 'Export CSV',
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'merge',
+                child: _MenuRow(
+                  icon: Icons.merge_rounded,
+                  label: 'Merge duplicate…',
+                ),
+              ),
               PopupMenuItem(
                 value: archived ? 'restore' : 'archive',
                 child: _MenuRow(
@@ -139,13 +177,25 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
               AppCard(
                 child: Column(
                   children: [
-                    DetailRow(
-                      label: 'Phone',
-                      icon: Icons.phone_outlined,
-                      value: entity.phone?.trim().isNotEmpty == true
-                          ? entity.phone!
-                          : 'Not provided',
-                    ),
+                    if (entity.groupName != null)
+                      DetailRow(
+                        label: 'Group',
+                        icon: Icons.group_outlined,
+                        value: entity.groupName!,
+                      ),
+                    if (entity.allPhones.isEmpty)
+                      const DetailRow(
+                        label: 'Phone',
+                        icon: Icons.phone_outlined,
+                        value: 'Not provided',
+                      )
+                    else
+                      for (var i = 0; i < entity.allPhones.length; i++)
+                        DetailRow(
+                          label: i == 0 ? 'Phone' : 'Phone ${i + 1}',
+                          icon: Icons.phone_outlined,
+                          value: entity.allPhones[i],
+                        ),
                     DetailRow(
                       label: 'Email',
                       icon: Icons.mail_outline_rounded,
@@ -215,6 +265,12 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
         break;
       case 'pdf':
         await _exportPdf(ledger);
+        break;
+      case 'csv':
+        await _exportCsv(ledger);
+        break;
+      case 'merge':
+        await _mergeDuplicate(ledger);
         break;
       case 'archive':
         await _setArchived(ledger, true);
@@ -321,14 +377,104 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
     return ref.read(entityTransactionsProvider(widget.entityId).future);
   }
 
+  Future<({DateTime? start, DateTime? end, String? label})?>
+  _pickStatementPeriod() async {
+    final today = AppDate.dateOnly(DateTime.now());
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(title: Text('Statement period')),
+            ListTile(
+              leading: const Icon(Icons.all_inclusive_rounded),
+              title: const Text('All time'),
+              onTap: () => Navigator.pop(context, 'all'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.calendar_month_outlined),
+              title: const Text('Last 30 days'),
+              onTap: () => Navigator.pop(context, 'last30'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.event_outlined),
+              title: const Text('This month'),
+              onTap: () => Navigator.pop(context, 'month'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.date_range_rounded),
+              title: const Text('Custom range…'),
+              onTap: () => Navigator.pop(context, 'custom'),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+    if (choice == null) return null;
+    switch (choice) {
+      case 'all':
+        return (start: null, end: null, label: null);
+      case 'last30':
+        final start = today.subtract(const Duration(days: 29));
+        return (
+          start: start,
+          end: today,
+          label:
+              'Last 30 days (${AppDate.displayDate(start)} – '
+              '${AppDate.displayDate(today)})',
+        );
+      case 'month':
+        final start = DateTime(today.year, today.month, 1);
+        final end = DateTime(today.year, today.month + 1, 0);
+        return (
+          start: start,
+          end: end,
+          label:
+              'This month (${AppDate.displayDate(start)} – '
+              '${AppDate.displayDate(end)})',
+        );
+      default:
+        final range = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(2000),
+          lastDate: DateTime(today.year + 2, 12, 31),
+          initialDateRange: DateTimeRange(
+            start: today.subtract(const Duration(days: 29)),
+            end: today,
+          ),
+          helpText: 'Statement date range',
+        );
+        if (range == null) return null;
+        return (
+          start: range.start,
+          end: range.end,
+          label:
+              '${AppDate.displayDate(range.start)} – '
+              '${AppDate.displayDate(range.end)}',
+        );
+    }
+  }
+
   Future<void> _exportExcel(EntityLedger ledger) async {
     if (_busy) return;
+    final period = await _pickStatementPeriod();
+    if (period == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final transactions = await _loadTransactions();
+      final all = await _loadTransactions();
+      final transactions = filterTransactionsByPeriod(
+        all,
+        period.start,
+        period.end,
+      );
       final bytes = ExcelExportService.buildEntityWorkbook(
         ledger: ledger,
         transactions: transactions,
+        periodLabel: period.label,
       );
       if (!mounted) return;
       await showExportOptions(
@@ -339,7 +485,8 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
             'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         title: 'Entity Excel statement',
         subtitle:
-            '${ledger.entity.displayName} · ${transactions.length} entries',
+            '${ledger.entity.displayName} · ${transactions.length} entries'
+            '${period.label == null ? '' : ' · ${period.label}'}',
       );
     } catch (error) {
       if (mounted) {
@@ -352,12 +499,20 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
 
   Future<void> _exportPdf(EntityLedger ledger) async {
     if (_busy) return;
+    final period = await _pickStatementPeriod();
+    if (period == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final transactions = await _loadTransactions();
+      final all = await _loadTransactions();
+      final transactions = filterTransactionsByPeriod(
+        all,
+        period.start,
+        period.end,
+      );
       final bytes = await PdfExportService.buildEntityPdf(
         ledger: ledger,
         transactions: transactions,
+        periodLabel: period.label,
       );
       if (!mounted) return;
       await showExportOptions(
@@ -367,11 +522,125 @@ class _EntityDetailScreenState extends ConsumerState<EntityDetailScreen> {
         mimeType: 'application/pdf',
         title: 'Entity PDF statement',
         subtitle:
-            '${ledger.entity.displayName} · ${transactions.length} entries',
+            '${ledger.entity.displayName} · ${transactions.length} entries'
+            '${period.label == null ? '' : ' · ${period.label}'}',
       );
     } catch (error) {
       if (mounted) {
         showAppSnackBar(context, 'PDF failed: $error', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _exportCsv(EntityLedger ledger) async {
+    if (_busy) return;
+    final period = await _pickStatementPeriod();
+    if (period == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final all = await _loadTransactions();
+      final transactions = filterTransactionsByPeriod(
+        all,
+        period.start,
+        period.end,
+      );
+      final csv = CsvService.transactionsToCsv(transactions);
+      if (!mounted) return;
+      await showExportOptions(
+        context,
+        bytes: Uint8List.fromList(utf8.encode(csv)),
+        fileName: 'NAMU_${_safeName(ledger.entity.displayName)}_statement.csv',
+        mimeType: 'text/csv',
+        title: 'Entity CSV export',
+        subtitle:
+            '${ledger.entity.displayName} · ${transactions.length} entries'
+            '${period.label == null ? '' : ' · ${period.label}'}',
+      );
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(context, 'CSV export failed: $error', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _mergeDuplicate(EntityLedger source) async {
+    if (_busy) return;
+    final sourceId = source.entity.id;
+    if (sourceId == null) return;
+    final candidates = await ref.read(allEntityLedgersProvider.future);
+    if (!mounted) return;
+    final others = candidates
+        .where((l) => l.entity.id != sourceId && !l.entity.isArchived)
+        .toList();
+    if (others.isEmpty) {
+      showAppSnackBar(context, 'No other entity to merge into.', error: true);
+      return;
+    }
+    final target = await showModalBottomSheet<EntityLedger>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text('Merge into which entity?'),
+              subtitle: Text(
+                'All entries move there. This entity is then removed.',
+              ),
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final candidate in others)
+                    ListTile(
+                      leading: const Icon(Icons.person_outline_rounded),
+                      title: Text(candidate.entity.displayName),
+                      subtitle: Text('${candidate.transactionCount} entries'),
+                      onTap: () => Navigator.pop(context, candidate),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final targetId = target?.entity.id;
+    if (target == null || targetId == null || !mounted) return;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Merge "${source.entity.displayName}"?',
+      message:
+          'Every entry of "${source.entity.displayName}" will move to '
+          '"${target.entity.displayName}", unique phone numbers will be '
+          'kept, and "${source.entity.displayName}" will be removed. '
+          'The target balance and opening balance stay as they are. '
+          'This cannot be undone.',
+      confirmLabel: 'Merge entities',
+      destructive: true,
+      icon: Icons.merge_rounded,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(entityRepositoryProvider)
+          .mergeEntities(sourceId: sourceId, targetId: targetId);
+      ref.read(dataRevisionProvider.notifier).bump();
+      if (!mounted) return;
+      showAppSnackBar(context, 'Merged into "${target.entity.displayName}".');
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(context, 'Could not merge: $error', error: true);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -560,6 +829,8 @@ class _EntityHero extends StatelessWidget {
                 Text(
                   'Recoverable due: '
                   '${Money.format(ledger.recoverableOutstandingPaise.abs())}'
+                  '  •  Payable due: '
+                  '${Money.format(ledger.payableOutstandingPaise)}'
                   '  •  Unlinked receipts: '
                   '${Money.format(ledger.unallocatedReceivedPaise)}'
                   '  •  Gifts/expenses: '
@@ -758,6 +1029,17 @@ class _RecoverySection extends ConsumerWidget {
     );
   }
 
+  void _openRepaymentSent(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TransactionFormScreen(
+          initialType: TransactionType.send,
+          initialEntityId: entity.id,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(entityOverdueProvider(entityId));
@@ -778,16 +1060,26 @@ class _RecoverySection extends ConsumerWidget {
               compact: true,
               icon: Icons.check_circle_outline_rounded,
               title: 'Nothing outstanding',
-              message: 'No recoverable send is waiting to be returned.',
+              message: 'No lending or borrowing is currently outstanding.',
             ),
           );
         }
         final limit = overdue.creditLimitStatus;
-        final originalPaise = overdue.exposures.fold<int>(
+        final receivableItems = overdue.receivableExposures;
+        final payableItems = overdue.payableExposures;
+        final originalPaise = receivableItems.fold<int>(
           0,
           (sum, item) => sum + item.originalPaise,
         );
-        final repaidPaise = overdue.exposures.fold<int>(
+        final repaidPaise = receivableItems.fold<int>(
+          0,
+          (sum, item) => sum + item.allocatedPaise,
+        );
+        final payableOriginalPaise = payableItems.fold<int>(
+          0,
+          (sum, item) => sum + item.originalPaise,
+        );
+        final payableRepaidPaise = payableItems.fold<int>(
           0,
           (sum, item) => sum + item.allocatedPaise,
         );
@@ -855,11 +1147,30 @@ class _RecoverySection extends ConsumerWidget {
                     valueColor: AppColors.positive(context),
                   ),
                   DetailRow(
-                    label: 'Remaining outstanding',
+                    label: 'Remaining receivable',
                     icon: Icons.account_balance_wallet_outlined,
-                    value: Money.format(overdue.outstandingPaise),
+                    value: Money.format(overdue.receivableOutstandingPaise),
                     valueColor: AppColors.positive(context),
                   ),
+                  if (payableItems.isNotEmpty) ...[
+                    DetailRow(
+                      label: 'Original borrowed',
+                      icon: Icons.account_balance_outlined,
+                      value: Money.format(payableOriginalPaise),
+                    ),
+                    DetailRow(
+                      label: 'Borrowing repaid',
+                      icon: Icons.north_east_rounded,
+                      value: Money.format(payableRepaidPaise),
+                      valueColor: AppColors.positive(context),
+                    ),
+                    DetailRow(
+                      label: 'Remaining payable',
+                      icon: Icons.schedule_rounded,
+                      value: Money.format(overdue.payableOutstandingPaise),
+                      valueColor: AppColors.negative(context),
+                    ),
+                  ],
                   DetailRow(
                     label: 'Overdue',
                     icon: Icons.warning_amber_rounded,
@@ -947,13 +1258,26 @@ class _RecoverySection extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => _openRepayment(context),
-                icon: const Icon(Icons.south_west_rounded, size: 18),
-                label: const Text('Record repayment'),
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openRepayment(context),
+                    icon: const Icon(Icons.south_west_rounded, size: 18),
+                    label: const Text('Repayment received'),
+                  ),
+                ),
+                if (payableItems.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _openRepaymentSent(context),
+                      icon: const Icon(Icons.north_east_rounded, size: 18),
+                      label: const Text('Repayment sent'),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
         );
@@ -987,8 +1311,9 @@ class _ExposureRow extends StatelessWidget {
       ),
       subtitle: Text(
         exposure.effectiveDueDate == null
-            ? 'No due date'
-            : 'Due ${AppDate.displayDate(exposure.effectiveDueDate!)} · '
+            ? '${exposure.direction.shortLabel} · No due date'
+            : '${exposure.direction.shortLabel} · '
+                  'Due ${AppDate.displayDate(exposure.effectiveDueDate!)} · '
                   '${exposure.dueLabel}',
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: exposure.isOverdue ? color : AppColors.muted(context),

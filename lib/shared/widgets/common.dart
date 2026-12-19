@@ -5,6 +5,70 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/money.dart';
 import '../models/enums.dart';
 
+/// Exactly two obligation options for the selected transaction direction.
+/// Single-select segmented control: one option is always chosen.
+class ObligationOptions extends StatelessWidget {
+  const ObligationOptions({
+    super.key,
+    required this.firstLabel,
+    required this.firstDescription,
+    required this.secondLabel,
+    required this.secondDescription,
+    required this.firstSelected,
+    required this.onChanged,
+  });
+
+  final String firstLabel;
+  final String firstDescription;
+  final String secondLabel;
+  final String secondDescription;
+
+  /// Whether the first option is selected.
+  final bool firstSelected;
+
+  /// Called with true when the first option wins, false for the second.
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SegmentedButton<bool>(
+          segments: [
+            ButtonSegment<bool>(
+              value: true,
+              label: Text(
+                firstLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            ButtonSegment<bool>(
+              value: false,
+              label: Text(
+                secondLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+          selected: {firstSelected},
+          onSelectionChanged: (selection) {
+            if (selection.isNotEmpty) onChanged(selection.first);
+          },
+          showSelectedIcon: true,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          firstSelected ? firstDescription : secondDescription,
+          style: TextStyle(color: AppColors.muted(context), fontSize: 12.5),
+        ),
+      ],
+    );
+  }
+}
+
 /// Rounded surface used throughout NAMU instead of raw cards.
 class AppCard extends StatelessWidget {
   const AppCard({
@@ -201,14 +265,22 @@ class MoneyText extends StatelessWidget {
         (colorize
             ? (sent ? AppColors.negative(context) : AppColors.positive(context))
             : null);
-    return Text(
-      Money.format(paise, showSign: showSign),
-      style: (style ?? Theme.of(context).textTheme.bodyLarge)?.copyWith(
-        color: resolved,
-        fontFeatures: const [FontFeature.tabularFigures()],
+    final spoken = paise == 0
+        ? '0 rupees'
+        : '${paise < 0 ? 'minus ' : ''}${Money.format(paise.abs())} rupees';
+    return Semantics(
+      label: spoken,
+      child: ExcludeSemantics(
+        child: Text(
+          Money.format(paise, showSign: showSign),
+          style: (style ?? Theme.of(context).textTheme.bodyLarge)?.copyWith(
+            color: resolved,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
     );
   }
 }

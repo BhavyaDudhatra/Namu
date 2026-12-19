@@ -279,12 +279,16 @@ class TemplateDetailScreen extends ConsumerWidget {
                 ),
                 DetailRow(label: 'Category', value: template.categoryLabel),
                 DetailRow(label: 'Tags', value: template.tagsLabel),
-                DetailRow(
-                  label: 'Recoverable',
-                  value: template.type == TransactionType.send
-                      ? (template.isRecoverable ? 'Yes' : 'No')
-                      : 'Not applicable',
-                ),
+                if (template.type == TransactionType.send)
+                  DetailRow(
+                    label: 'Expect repayment?',
+                    value: template.isRecoverable ? 'Yes' : 'No',
+                  )
+                else
+                  DetailRow(
+                    label: 'Need to repay?',
+                    value: template.isRepayable ? 'Yes' : 'No',
+                  ),
                 DetailRow(
                   label: 'Due date',
                   value: template.dueDate == null
