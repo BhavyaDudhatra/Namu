@@ -7,6 +7,19 @@ import '../models/ledger_entity.dart';
 import '../models/ledger_transaction.dart';
 import 'common.dart';
 
+/// Title for a transaction tile: the note (what the money was for) when one
+/// exists, with the entity in parentheses next to it; otherwise the entity
+/// name (or the direction label inside an entity's own history).
+String _titleText(LedgerTransaction transaction, bool showEntity) {
+  final description = transaction.description?.trim() ?? '';
+  if (description.isNotEmpty) {
+    return showEntity
+        ? '$description (${transaction.entityName})'
+        : description;
+  }
+  return showEntity ? transaction.entityName : transaction.type.sentenceLabel;
+}
+
 class TransactionTile extends StatelessWidget {
   const TransactionTile({
     super.key,
@@ -71,12 +84,11 @@ class TransactionTile extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          showEntity
-                              ? transaction.entityName
-                              : transaction.description?.trim().isNotEmpty ==
-                                    true
-                              ? transaction.description!.trim()
-                              : transaction.type.sentenceLabel,
+                          // The note says what the money was for, so it is
+                          // the title (e.g. "Tea / coffee (General)") rather
+                          // than hiding it under the entity name. Entries
+                          // without a note keep the entity/type as title.
+                          _titleText(transaction, showEntity),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodyMedium

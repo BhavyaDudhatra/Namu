@@ -716,6 +716,13 @@ final filteredTransactionsProvider = FutureProvider<List<LedgerTransaction>>((
   return ref.watch(transactionRepositoryProvider).query(filter);
 });
 
+/// Member names that created entries in the open book (virtual books only),
+/// for the "Created by" transaction filter.
+final transactionCreatorsProvider = FutureProvider<List<String>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  return ref.watch(transactionRepositoryProvider).distinctCreators();
+});
+
 final transactionProvider = FutureProvider.family<LedgerTransaction?, int>((
   ref,
   id,

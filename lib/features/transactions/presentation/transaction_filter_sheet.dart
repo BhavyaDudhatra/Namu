@@ -8,6 +8,7 @@ import '../../../core/utils/validators.dart';
 import '../../../shared/models/enums.dart';
 import '../../../shared/models/filters.dart';
 import '../../../shared/providers/app_providers.dart';
+import '../../dashboard/data/quick_spend_repository.dart';
 import '../data/payment_mode_repository.dart';
 
 /// Opens the full filtering sheet for the transaction history.
@@ -35,6 +36,9 @@ class _TransactionFilterSheetState
   ObligationFilter _obligation = ObligationFilter.all;
   String? _currencyCode;
   EntityType? _entityType;
+  int? _entityId;
+  String? _quickSpendDescription;
+  String? _createdBy;
   String? _modeKey;
   int? _categoryId;
   int? _tagId;
@@ -52,6 +56,9 @@ class _TransactionFilterSheetState
     _obligation = filter.obligation;
     _currencyCode = filter.currencyCode;
     _entityType = filter.entityType;
+    _entityId = filter.entityId;
+    _quickSpendDescription = filter.description;
+    _createdBy = filter.createdBy;
     _modeKey = filter.paymentModeKey ?? filter.paymentMode?.name;
     _categoryId = filter.categoryId;
     _tagId = filter.tagId;
@@ -98,7 +105,9 @@ class _TransactionFilterSheetState
         .set(
           TransactionFilter(
             entityType: _entityType,
-            entityId: current.entityId,
+            entityId: _entityId,
+            description: _quickSpendDescription,
+            createdBy: _createdBy,
             transactionType: _type,
             paymentMode: null,
             paymentModeKey: _modeKey,
@@ -186,6 +195,116 @@ class _TransactionFilterSheetState
             labelOf: (value) => value?.pluralLabel ?? 'All',
             onSelected: (value) => setState(() => _entityType = value),
           ),
+          _label('Entity'),
+          ref
+              .watch(allEntityLedgersProvider)
+              .when(
+                data: (items) {
+                  final selectedId =
+                      items.any((ledger) => ledger.entity.id == _entityId)
+                      ? _entityId
+                      : null;
+                  return DropdownButtonFormField<int?>(
+                    initialValue: selectedId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
+                    ),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('All entities'),
+                      ),
+                      for (final ledger in items)
+                        DropdownMenuItem<int?>(
+                          value: ledger.entity.id,
+                          child: Text(
+                            ledger.entity.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => _entityId = value),
+                  );
+                },
+                loading: () => const LinearProgressIndicator(minHeight: 2),
+                error: (_, _) => const Text('Could not load entities.'),
+              ),
+          _label('Quick spend item'),
+          ref
+              .watch(quickSpendsProvider(const QuickSpendListArgs()))
+              .when(
+                data: (items) {
+                  final selected =
+                      items.any(
+                        (item) => item.description == _quickSpendDescription,
+                      )
+                      ? _quickSpendDescription
+                      : null;
+                  return DropdownButtonFormField<String?>(
+                    initialValue: selected,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.bolt_outlined, size: 20),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('All items'),
+                      ),
+                      for (final item in items)
+                        DropdownMenuItem<String?>(
+                          value: item.description,
+                          child: Text(
+                            item.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _quickSpendDescription = value),
+                  );
+                },
+                loading: () => const LinearProgressIndicator(minHeight: 2),
+                error: (_, _) => const Text('Could not load quick spends.'),
+              ),
+          _label('Created by'),
+          ref
+              .watch(transactionCreatorsProvider)
+              .when(
+                data: (items) {
+                  final selected = items.contains(_createdBy)
+                      ? _createdBy
+                      : null;
+                  return DropdownButtonFormField<String?>(
+                    initialValue: selected,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.person_pin_outlined, size: 20),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('All people'),
+                      ),
+                      for (final name in items)
+                        DropdownMenuItem<String?>(
+                          value: name,
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) => setState(() => _createdBy = value),
+                  );
+                },
+                loading: () => const LinearProgressIndicator(minHeight: 2),
+                error: (_, _) => const Text('Could not load people.'),
+              ),
           _label('Payment mode'),
           Wrap(
             spacing: 8,

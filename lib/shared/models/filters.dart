@@ -47,6 +47,8 @@ class TransactionFilter {
     this.location,
     this.minAmountPaise,
     this.maxAmountPaise,
+    this.description,
+    this.createdBy,
     this.query = '',
     this.obligation = ObligationFilter.all,
     this.currencyCode,
@@ -67,6 +69,15 @@ class TransactionFilter {
   final String? location;
   final int? minAmountPaise;
   final int? maxAmountPaise;
+
+  /// Exact (case-insensitive) transaction note — used by the "quick spend
+  /// item" filter (Lunch, Tea / coffee, …), whose text becomes the entry's
+  /// description when recorded from a quick-spend tile.
+  final String? description;
+
+  /// Exact (case-insensitive) virtual-book member name of the creator.
+  final String? createdBy;
+
   final String query;
   final ObligationFilter obligation;
   final String? currencyCode;
@@ -87,6 +98,8 @@ class TransactionFilter {
     if (location != null && location!.trim().isNotEmpty) count++;
     if (minAmountPaise != null) count++;
     if (maxAmountPaise != null) count++;
+    if (description != null && description!.trim().isNotEmpty) count++;
+    if (createdBy != null && createdBy!.trim().isNotEmpty) count++;
     if (obligation != ObligationFilter.all) count++;
     if (currencyCode != null) count++;
     return count;
@@ -107,6 +120,8 @@ class TransactionFilter {
     Object? location = _unset,
     Object? minAmountPaise = _unset,
     Object? maxAmountPaise = _unset,
+    Object? description = _unset,
+    Object? createdBy = _unset,
     String? query,
     ObligationFilter? obligation,
     Object? currencyCode = _unset,
@@ -143,6 +158,12 @@ class TransactionFilter {
       maxAmountPaise: identical(maxAmountPaise, _unset)
           ? this.maxAmountPaise
           : maxAmountPaise as int?,
+      description: identical(description, _unset)
+          ? this.description
+          : description as String?,
+      createdBy: identical(createdBy, _unset)
+          ? this.createdBy
+          : createdBy as String?,
       query: query ?? this.query,
       obligation: obligation ?? this.obligation,
       currencyCode: identical(currencyCode, _unset)

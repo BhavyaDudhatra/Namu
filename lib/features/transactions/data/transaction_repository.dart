@@ -622,12 +622,24 @@ class TransactionRepository {
       where.add('t.amount_paise <= ?');
       args.add(filter.maxAmountPaise);
     }
+    final description = filter.description?.trim();
+    if (description != null && description.isNotEmpty) {
+      // Quick-spend item filter: exact note match, ignoring case/spacing.
+      where.add("LOWER(TRIM(COALESCE(t.description, ''))) = LOWER(TRIM(?))");
+      args.add(description);
+    }
+    final creator = filter.createdBy?.trim();
+    if (creator != null && creator.isNotEmpty) {
+      where.add("LOWER(TRIM(COALESCE(t.created_by, ''))) = LOWER(TRIM(?))");
+      args.add(creator);
+    }
     final search = filter.query.trim();
     if (search.isNotEmpty) {
       final like = '%$search%';
       final parts = <String>[
         'e.name LIKE ? COLLATE NOCASE',
         't.description LIKE ? COLLATE NOCASE',
+        't.created_by LIKE ? COLLATE NOCASE',
         't.location LIKE ? COLLATE NOCASE',
         't.payment_mode LIKE ? COLLATE NOCASE',
         'c.name LIKE ? COLLATE NOCASE',
@@ -689,6 +701,25 @@ class TransactionRepository {
           ),
         )
         .toList();
+  }
+
+  /// Distinct virtual-book member names that created entries in this book,
+  /// for the "Created by" filter. Empty in personal books.
+  Future<List<String>> distinctCreators() async {
+    final db = await _database.database;
+    final rows = await db.rawQuery('''
+      SELECT DISTINCT TRIM(t.created_by) AS creator
+      FROM transactions t
+      WHERE t.deleted_at IS NULL
+        AND t.created_by IS NOT NULL
+        AND TRIM(t.created_by) <> ''
+      ORDER BY creator COLLATE NOCASE ASC
+    ''');
+    return [
+      for (final row in rows)
+        if ((row['creator'] as String?)?.trim().isNotEmpty == true)
+          (row['creator'] as String).trim(),
+    ];
   }
 
   Future<List<LedgerTransaction>> recent({int limit = 5}) {

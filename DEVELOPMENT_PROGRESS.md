@@ -5,7 +5,7 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v17**
 - Analyzer: clean
-- Test suite: **194/194 passing**
+- Test suite: **200/200 passing**
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
@@ -24,6 +24,44 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 46 - Stronger auto-sync, more transaction filters, note-as-title tiles
+
+**Implemented features**
+
+- **Auto-sync:** virtual books already synced on app start/resume and after
+  every local transaction/entity change. They now also auto-sync every
+  minute while NAMU is open (periodic round in `AppGate`, cancelled on
+  dispose), so a second phone's changes arrive without manual Sync now.
+  Periodic rounds only bump the data revision (no settings reload/splash
+  flicker); failures stay silent and offline-first behaviour is unchanged.
+- **Transaction filters** (`transaction_filter_sheet.dart`): added dropdowns
+  for a **specific entity**, a **quick-spend item** (Lunch, Tea / coffee, … —
+  exact note match, case-insensitive; stored as new `TransactionFilter`
+  fields `entityId` wiring, `description`, `createdBy`), and **Created by**
+  (virtual-book member names from `TransactionRepository.distinctCreators`,
+  new `transactionCreatorsProvider`). All combine with AND with the existing
+  filters; active-filter chips for the new fields appear above the list with
+  individual removal, and text search now also matches creator names.
+- **Tile titles:** a transaction's note is now the tile title with the entity
+  in parentheses — e.g. `Tea / coffee (General)` — instead of showing the
+  vague entity name as the title (the note is no longer a separate subtitle
+  element). Entries without a note keep the entity name as title; inside an
+  entity's own history the note stands alone. Applies everywhere the shared
+  `TransactionTile` is used (Transactions, Dashboard recent, Search).
+
+**Tests executed**
+
+- `dart format` on all changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **200/200 passed** (adds repository tests for entity/item/
+  creator filters incl. combined AND and creator listing, plus widget tests
+  for the note-as-title tile).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 45 - Rebuilt release APKs after Batch 44
 

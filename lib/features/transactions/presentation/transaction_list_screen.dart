@@ -698,6 +698,27 @@ class _ActiveFilters extends ConsumerWidget {
         (value) => value.copyWith(entityType: null),
       );
     }
+    if (filter.entityId != null) {
+      final entityName = ref
+          .watch(allEntityLedgersProvider)
+          .value
+          ?.where((ledger) => ledger.entity.id == filter.entityId)
+          .map((ledger) => ledger.entity.displayName)
+          .firstOrNull;
+      add(entityName ?? 'Entity', (value) => value.copyWith(entityId: null));
+    }
+    if (filter.description != null && filter.description!.trim().isNotEmpty) {
+      add(
+        filter.description!.trim(),
+        (value) => value.copyWith(description: null),
+      );
+    }
+    if (filter.createdBy != null && filter.createdBy!.trim().isNotEmpty) {
+      add(
+        'by ${filter.createdBy!.trim()}',
+        (value) => value.copyWith(createdBy: null),
+      );
+    }
     final modeKey = filter.paymentModeKey ?? filter.paymentMode?.name;
     if (modeKey != null && modeKey.isNotEmpty) {
       add(

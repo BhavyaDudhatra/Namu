@@ -25,16 +25,24 @@ class AppGate extends ConsumerStatefulWidget {
 }
 
 class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
+  /// How often open virtual books auto-sync while NAMU stays in the
+  /// foreground, on top of syncing on start/resume and after every local
+  /// transaction/entity change.
+  static const Duration _autoSyncInterval = Duration(minutes: 1);
+
   bool _recurringProcessed = false;
+  Timer? _autoSyncTimer;
   String? _pendingRoute;
   DateTime? _pausedAt;
   StreamSubscription<String>? _shortcutSub;
 
-  /// Best-effort virtual-book sync on start/resume. Every joined book is
-  /// synced, not just the open one, then the open book is restored. Refreshes
-  /// the UI only when something actually changed; failures stay silent
-  /// (offline-first).
-  Future<void> _syncSharedBooksQuietly() async {
+  /// Best-effort virtual-book sync on start/resume and periodically while
+  /// the app is open (auto-sync). Every joined book is synced, not just the
+  /// open one, then the open book is restored. Refreshes the UI only when
+  /// something actually changed; failures stay silent (offline-first).
+  /// Periodic rounds only bump the data revision — reloading settings would
+  /// briefly swap the shell for the splash screen every minute.
+  Future<void> _syncSharedBooksQuietly({bool periodic = false}) async {
     try {
       final results = await ref
           .read(sharedBookServiceProvider)
@@ -42,7 +50,9 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
       final changed = results.values.any((r) => r.pulled > 0 || r.pushed > 0);
       if (changed && mounted) {
         ref.read(dataRevisionProvider.notifier).bump();
-        await ref.read(appSettingsProvider.notifier).reload();
+        if (!periodic) {
+          await ref.read(appSettingsProvider.notifier).reload();
+        }
       }
     } catch (_) {
       // Never let sync break startup or resume.
@@ -78,10 +88,14 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
     });
     unawaited(WidgetService.updateWidgetIfPossible());
     unawaited(_syncSharedBooksQuietly());
+    _autoSyncTimer = Timer.periodic(_autoSyncInterval, (_) {
+      if (mounted) unawaited(_syncSharedBooksQuietly(periodic: true));
+    });
   }
 
   @override
   void dispose() {
+    _autoSyncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _shortcutSub?.cancel();
     super.dispose();
