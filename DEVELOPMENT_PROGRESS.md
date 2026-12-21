@@ -60,8 +60,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `63213969733c1ee64f0563439e0bafb0e3694a7f` (`feat: hardened live sync with snapshot deltas and resubscribe (50)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 49 - Rebuilt release APKs after Batch 48
 
