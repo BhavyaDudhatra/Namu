@@ -9,13 +9,13 @@
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
-- Release split APKs rebuilt after Batch 48 (source `3971b1c`), all using the existing
+- Release split APKs rebuilt after Batch 50 (source `6321396`), all using the existing
   debug signing key: `app-arm64-v8a-release.apk` (27,923,625 bytes, SHA-256
-  `A2FE771D08BA9C6B801D1277F5825CB55FC0FA7EECA3256A13D644AA71050DAD`),
-  `app-armeabi-v7a-release.apk` (26,178,565 bytes, SHA-256
-  `76B9EE6F82A438053864BB8D6EBEF5CDE28E14E8AD89C84A004CCB540A5DE1A5`), and
-  `app-x86_64-release.apk` (29,546,157 bytes, SHA-256
-  `949DE944D6C653F8A320C8A5E4C2ED31CEEEF537E24C1923060B915C9E10CB92`).
+  `141C8743C6752E73255E70A36529A3EAB8A99A6C9111DE38424D7A860D4EC016`),
+  `app-armeabi-v7a-release.apk` (26,211,333 bytes, SHA-256
+  `BB57F72E1246459AFF525C85E0F147CDC5FD2E33A4965FCC0D7231B889506671`), and
+  `app-x86_64-release.apk` (29,611,693 bytes, SHA-256
+  `0B00CAAB7A23F28EAC83DCC7E99B6F41600E5D0B71021E306742FC1DA8D8537D`).
 - Firebase project **`namu-2026`** (user-owned, `dudhatrabhavya880@gmail.com`, project number
   `683841245770`) is now the live-sync backend. **Anonymous sign-in is enabled and verified**
   via the Identity Toolkit Admin config API (`signIn.anonymous.enabled = true`). Real
@@ -24,6 +24,29 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 51 - Rebuilt release APKs after Batch 50
+
+**Build**
+
+- Ran `flutter build apk --split-per-abi --release` from source `6321396`.
+- No source code changed in this batch; only these verified release artifacts
+  and their hashes are recorded.
+
+**Artifacts**
+
+- `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` — 27,923,625 bytes,
+  SHA-256 `141C8743C6752E73255E70A36529A3EAB8A99A6C9111DE38424D7A860D4EC016`
+- `build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk` — 26,211,333 bytes,
+  SHA-256 `BB57F72E1246459AFF525C85E0F147CDC5FD2E33A4965FCC0D7231B889506671`
+- `build/app/outputs/flutter-apk/app-x86_64-release.apk` — 29,611,693 bytes,
+  SHA-256 `0B00CAAB7A23F28EAC83DCC7E99B6F41600E5D0B71021E306742FC1DA8D8537D`
+
+**Verification status**
+
+- APKs still use the existing debug signing key and are gitignored. Replace with
+  a private keystore before publication.
+- Device retest remains `MANUAL_DEVICE_VERIFICATION_PENDING` until reported.
 
 ### Batch 50 - Hardened live sync: snapshot deltas + automatic resubscribe
 
