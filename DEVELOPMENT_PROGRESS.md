@@ -25,6 +25,44 @@
 
 ## Batches
 
+### Batch 50 - Hardened live sync: snapshot deltas + automatic resubscribe
+
+**Implemented features**
+
+- **Delta-apply live pull:** `SyncBackend.watchRecords` now delivers the
+  records changed in each Firestore snapshot (added/modified mapped through
+  `RemoteRecord.fromMap`, removals synthesized as tombstones stamped with
+  removal time). `SharedBookService` applies just those records for the open
+  book (entities, transactions with its deferred-entity retry, quick spends)
+  instead of re-fetching everything on every wake-up, then notifies the UI
+  only when something actually applied. Anything the delta path cannot
+  handle (entity not arrived yet, a full sync already running, key
+  unavailable, damaged record) falls back to the existing debounced full
+  sync, so correctness behaviour is unchanged.
+- **Self-healing listeners:** a stream error now resubscribes automatically
+  with capped exponential backoff (2s → 30s), generation-guarded so stale
+  callbacks from a switched book cannot resurrect old listeners; a pending
+  restart is cancelled by `stopLiveSync`. AppGate also restarts live sync on
+  app resume (in addition to the existing active-book-change restart), so
+  listeners dropped while backgrounded recover immediately on return.
+- Scope is unchanged and deliberate: live deltas cover the **open** book;
+  all books remain covered by start/resume sync, mutation hooks, and the
+  one-minute periodic round. Background-when-closed sync (WorkManager/FCM)
+  was discussed and deferred — see Batch 48 notes.
+
+**Tests executed**
+
+- `dart format` on all changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **204/204 passed** (extended live test now asserts delta
+  application by record and recovery after a simulated stream error with
+  resubscribe).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
+
 ### Batch 49 - Rebuilt release APKs after Batch 48
 
 **Build**

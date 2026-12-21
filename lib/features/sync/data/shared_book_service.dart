@@ -80,6 +80,9 @@ class SharedBookService {
   // record, and the callback lets the UI refresh without reopening anything.
   final List<StreamSubscription<void>> _liveSubs = [];
   Timer? _liveDebounce;
+  Timer? _liveRetryTimer;
+  int _liveRetryAttempt = 0;
+  int _liveGeneration = 0;
   void Function()? _liveOnChanged;
 
   /// Conflict rule: the record with the newest edit time wins. Equal times
@@ -585,37 +588,40 @@ class SharedBookService {
   }
 
   /// Starts live sync for the currently open book: Firestore snapshot
-  /// listeners on its entity/transaction/quick-spend collections trigger a
-  /// debounced [syncNow] whenever any phone changes a record, and
-  /// [onChanged] fires when records were pulled/pushed so the UI can refresh
-  /// in place — no page reload or app restart needed. Restarting (calling
-  /// again after a book switch) replaces the previous listeners. No-op when
-  /// the open book is not shared or sync is not configured.
+  /// listeners on its entity/transaction/quick-spend collections deliver
+  /// only the changed records, which are applied directly (delta pull) so
+  /// the UI refreshes in place — no page reload or app restart needed.
+  /// Anything the delta path cannot apply (missing entity yet, a sync
+  /// already running, a damaged record) falls back to a debounced full
+  /// [syncNow], and stream errors trigger an automatic resubscribe with
+  /// backoff. Restarting (calling again after a book switch) replaces the
+  /// previous listeners. No-op when the open book is not shared or sync is
+  /// not configured.
   Future<void> startLiveSync({required void Function() onChanged}) async {
     stopLiveSync();
+    final generation = ++_liveGeneration;
     _liveOnChanged = onChanged;
     final current = await state();
     if (!current.enabled || current.walletId == null) return;
     if (!await _backend.ensureReady()) return;
-    // state() may have raced a book switch; only subscribe if still enabled.
+    if (generation != _liveGeneration) return; // superseded while awaiting
     final wallet = current.walletId!;
     for (final kind in const ['entity', 'transaction', 'quick_spend']) {
       _liveSubs.add(
-        _backend
-            .watchRecords(wallet, kind)
-            .listen(
-              (_) => _queueLiveSync(),
-              onError: (_) {
-                // A dropped listener is covered by the periodic auto-sync and
-                // by the next mutation-triggered sync; never surface it here.
-              },
-            ),
+        _backend.watchRecords(wallet, kind).listen((records) {
+          _liveRetryAttempt = 0;
+          unawaited(_handleLiveRecords(wallet, kind, records));
+        }, onError: (_) => _scheduleLiveRestart(generation)),
       );
     }
   }
 
-  /// Stops live listeners (book switch, app dispose). Safe to call anytime.
+  /// Stops live listeners and any pending resubscribe (book switch, app
+  /// dispose). Safe to call anytime.
   void stopLiveSync() {
+    _liveGeneration++;
+    _liveRetryTimer?.cancel();
+    _liveRetryTimer = null;
     _liveDebounce?.cancel();
     _liveDebounce = null;
     for (final sub in _liveSubs) {
@@ -623,6 +629,111 @@ class SharedBookService {
     }
     _liveSubs.clear();
     _liveOnChanged = null;
+  }
+
+  /// Resubscribes after a stream failure with capped exponential backoff
+  /// (2s, 4s, 8s, … 30s). The periodic auto-sync covers the gap meanwhile,
+  /// so a dropped listener can never silently end live updates for good.
+  void _scheduleLiveRestart(int generation) {
+    if (generation != _liveGeneration) return;
+    final handler = _liveOnChanged;
+    if (handler == null) return;
+    _liveGeneration++;
+    final myGeneration = _liveGeneration;
+    _liveDebounce?.cancel();
+    _liveDebounce = null;
+    for (final sub in _liveSubs) {
+      unawaited(sub.cancel());
+    }
+    _liveSubs.clear();
+    final attempt = _liveRetryAttempt++;
+    final seconds = attempt >= 4 ? 30 : (1 << attempt) * 2;
+    _liveRetryTimer = Timer(Duration(seconds: seconds), () {
+      if (myGeneration == _liveGeneration) {
+        unawaited(startLiveSync(onChanged: handler));
+      }
+    });
+  }
+
+  /// Applies one snapshot's changed records directly. Deferred/failed
+  /// records and busy states fall back to the debounced full sync.
+  Future<void> _handleLiveRecords(
+    String wallet,
+    String kind,
+    List<RemoteRecord> records,
+  ) async {
+    if (records.isEmpty) return;
+    if (_syncInProgress) {
+      _queueLiveSync();
+      return;
+    }
+    if ((await state()).walletId != wallet) return; // book switched meanwhile
+    final key = await _liveKey(wallet);
+    if (key == null) {
+      _queueLiveSync();
+      return;
+    }
+    _syncInProgress = true;
+    var pulled = 0;
+    var failures = 0;
+    final deferred = <RemoteRecord>[];
+    try {
+      for (final record in records) {
+        try {
+          switch (kind) {
+            case 'entity':
+              if (await _applyEntityRecord(record, key)) pulled++;
+            case 'quick_spend':
+              if (await _applyQuickSpendRecord(record, key)) pulled++;
+            default:
+              final outcome = await _applyTransactionRecord(record, key);
+              if (outcome.applied) {
+                pulled++;
+              } else if (outcome.deferred && !record.deleted) {
+                deferred.add(record);
+              }
+          }
+        } catch (_) {
+          failures++;
+        }
+      }
+      for (final record in deferred) {
+        try {
+          final outcome = await _applyTransactionRecord(record, key);
+          if (outcome.applied) {
+            pulled++;
+          } else {
+            failures++;
+          }
+        } catch (_) {
+          failures++;
+        }
+      }
+    } finally {
+      _syncInProgress = false;
+    }
+    if (pulled > 0) _liveOnChanged?.call();
+    if (failures > 0) _queueLiveSync();
+  }
+
+  /// Encryption key for delta pulls, mirroring [syncNow]'s setup. Null when
+  /// the secret/backend is unavailable (caller falls back to a full sync).
+  Future<List<int>?> _liveKey(String wallet) async {
+    try {
+      final password = await _readSecret(_secretKey(wallet));
+      if (password == null || password.isEmpty) return null;
+      if (!await _backend.ensureReady()) return null;
+      var saltBase64 = await _settings.get(AppConstants.settingSyncSalt);
+      if (saltBase64 == null || saltBase64.isEmpty) {
+        final meta = await _backend.fetchMeta(wallet);
+        if (meta == null) return null;
+        saltBase64 = meta.saltBase64;
+        await _settings.set(AppConstants.settingSyncSalt, saltBase64);
+      }
+      return SyncCrypto.deriveKey(password, _decodeSalt(saltBase64));
+    } catch (_) {
+      return null;
+    }
   }
 
   void _queueLiveSync() {

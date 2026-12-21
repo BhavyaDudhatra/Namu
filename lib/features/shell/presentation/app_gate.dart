@@ -181,6 +181,7 @@ class _AppGateState extends ConsumerState<AppGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final settings = ref.read(appSettingsProvider).value;
     if (state == AppLifecycleState.resumed) {
+      unawaited(_restartLiveSync());
       unawaited(_syncSharedBooksQuietly());
       unawaited(WidgetService.updateWidgetIfPossible());
       _consumePendingRoute();

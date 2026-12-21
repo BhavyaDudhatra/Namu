@@ -29,13 +29,19 @@ class FakeSyncBackend implements SyncBackend {
   final Map<String, String> _wallets = {};
   bool ready = true;
 
-  final StreamController<void> _changes = StreamController<void>.broadcast();
+  final StreamController<List<RemoteRecord>> _changes =
+      StreamController<List<RemoteRecord>>.broadcast();
 
-  /// Simulates a server-side change waking live listeners.
-  void emitChange() => _changes.add(null);
+  /// Simulates a server-side change waking live listeners with its records.
+  void emitChange([List<RemoteRecord> records = const []]) =>
+      _changes.add(records);
+
+  /// Simulates the listener stream failing (network drop, token expiry…).
+  void emitError() => _changes.addError(StateError('stream dropped'));
 
   @override
-  Stream<void> watchRecords(String walletId, String kind) => _changes.stream;
+  Stream<List<RemoteRecord>> watchRecords(String walletId, String kind) =>
+      _changes.stream;
 
   @override
   Future<bool> ensureReady() async => ready;
@@ -658,33 +664,46 @@ void main() {
 
     var changes = 0;
     await serviceB.startLiveSync(onChanged: () => changes++);
-    try {
-      // Asha adds an entry on her phone and syncs; the "server" notifies.
+    Future<void> addOnA(String description, int hour) async {
       await booksA.switchTo(created.book);
-      await transactions.create(
+      final txId = await transactions.create(
         entityId: entityId,
         type: TransactionType.send,
         amountPaise: 3000,
         paymentMode: PaymentMode.cash,
         date: now,
-        time: '11:00',
-        description: 'Live entry',
+        time: '$hour:00',
+        description: description,
       );
       await serviceA.syncNow();
+      final syncId = (await transactions.getById(txId))!.syncId!;
       await booksB.switchTo(joined);
-      backend.emitChange();
+      backend.emitChange([backend.store[syncId]!]);
+    }
 
-      // Ravi's phone pulls it live (debounced) with no manual sync call.
-      var found = false;
-      for (var i = 0; i < 50 && !found; i++) {
+    Future<bool> waitForOnB(String description) async {
+      for (var i = 0; i < 80; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 100));
         final descriptions = (await transactions.query(
           const TransactionFilter(),
         )).map((t) => t.description);
-        found = descriptions.contains('Live entry');
+        if (descriptions.contains(description)) return true;
       }
-      expect(found, isTrue);
+      return false;
+    }
+
+    try {
+      // Asha adds an entry on her phone and syncs; the "server" notifies
+      // with just the changed record, which Ravi applies as a delta.
+      await addOnA('Live entry', 11);
+      expect(await waitForOnB('Live entry'), isTrue);
       expect(changes, greaterThanOrEqualTo(1));
+
+      // A dropped stream resubscribes itself (backoff) and keeps working.
+      backend.emitError();
+      await Future<void>.delayed(const Duration(seconds: 3));
+      await addOnA('Live entry two', 12);
+      expect(await waitForOnB('Live entry two'), isTrue);
     } finally {
       serviceB.stopLiveSync();
     }

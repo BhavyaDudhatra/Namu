@@ -26,10 +26,11 @@ abstract class SyncBackend {
 
   Future<void> upsertRecords(String walletId, List<RemoteRecord> records);
 
-  /// Live change notifications for one record collection: emits whenever the
-  /// server-side collection changes (initial snapshot included), so the app
-  /// can pull fresh records immediately instead of waiting for a refresh.
-  Stream<void> watchRecords(String walletId, String kind);
+  /// Live change notifications for one record collection: emits the records
+  /// changed since the previous snapshot (initial snapshot included) so the
+  /// app can apply just those deltas immediately instead of waiting for a
+  /// refresh or re-fetching everything.
+  Stream<List<RemoteRecord>> watchRecords(String walletId, String kind);
 }
 
 /// Book metadata stored next to a Wallet ID. Contains the password salt and

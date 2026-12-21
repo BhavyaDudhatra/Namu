@@ -94,8 +94,24 @@ class FirestoreSyncBackend implements SyncBackend {
       });
 
   @override
-  Stream<void> watchRecords(String walletId, String kind) =>
-      _records(walletId, kind).snapshots().map((_) {});
+  Stream<List<RemoteRecord>> watchRecords(String walletId, String kind) =>
+      _records(walletId, kind).snapshots().map(
+        (snapshot) => [
+          for (final change in snapshot.docChanges)
+            switch (change.type) {
+              DocumentChangeType.added || DocumentChangeType.modified =>
+                RemoteRecord.fromMap(change.doc.id, change.doc.data() ?? {}),
+              DocumentChangeType.removed => RemoteRecord(
+                syncId: change.doc.id,
+                kind: kind,
+                // Removal time is the only sane last-write clock available;
+                // it makes the tombstone win over any stale local copy.
+                updatedAtMs: DateTime.now().millisecondsSinceEpoch,
+                deleted: true,
+              ),
+            },
+        ],
+      );
 
   @override
   Future<void> upsertRecords(String walletId, List<RemoteRecord> records) =>
