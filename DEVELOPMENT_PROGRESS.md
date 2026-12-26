@@ -48,6 +48,11 @@
   a private keystore before publication.
 - Device retest remains `MANUAL_DEVICE_VERIFICATION_PENDING` until reported.
 
+**Commit / push**
+
+- Commit: `de815909aa6b597a4f3a012bdd65fb8949c464c3` (`docs: record rebuilt release APKs (53)`)
+- GitHub push: confirmed on `origin/development` (same hash).
+
 ### Batch 52 - Fix quick-spend UNIQUE(label) sync failure on join (device-reported)
 
 **Error (from device)**
