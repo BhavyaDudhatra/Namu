@@ -69,8 +69,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `08123a7bb54ed28e6bb7a9b262d5b7f9eaa25c7e` (`fix: quick-spend seed identity collision on virtual-book join (52)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 51 - Rebuilt release APKs after Batch 50
 
