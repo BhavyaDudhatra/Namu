@@ -1005,6 +1005,74 @@ class AppDatabase {
             );
           }
           break;
+        case 18:
+          // Repairs quick-spend identities seeded before deterministic
+          // preset IDs (v18): every phone seeded the built-ins with a NULL
+          // sync_id, then synced them under random IDs — so joining phones
+          // tried to INSERT a second row per label and hit UNIQUE(label).
+          // Fix-up, in order:
+          // 1) Built-in labels keep the deterministic preset identity
+          //    (duplicates collapse onto the lowest id).
+          // 2) Any remaining NULL ids (renamed presets/custom rows created
+          //    pre-v18) get a backfilled identity so they can finally sync.
+          // The label list must stay in sync with quickSpendPresets.
+          const presetLabels = [
+            'Lunch',
+            'Tea',
+            'Groceries',
+            'Shoes',
+            'Travel',
+            'Bills',
+            'Movie',
+            'Medicine',
+          ];
+          final tables = await db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'table' "
+            "AND name = 'quick_spends'",
+          );
+          if (tables.isNotEmpty) {
+            for (final label in presetLabels) {
+              final presetId = 'preset-${label.toLowerCase()}';
+              final rows = await db.query(
+                'quick_spends',
+                columns: ['id'],
+                where: 'LOWER(TRIM(label)) = ?',
+                whereArgs: [label.toLowerCase()],
+                orderBy: 'id ASC',
+              );
+              if (rows.isEmpty) continue;
+              final keepId = (rows.first['id'] as num).toInt();
+              await db.update(
+                'quick_spends',
+                {'sync_id': presetId},
+                where: 'id = ?',
+                whereArgs: [keepId],
+              );
+              if (rows.length > 1) {
+                await db.delete(
+                  'quick_spends',
+                  where:
+                      'LOWER(TRIM(label)) = ? AND id != ? AND '
+                      '(sync_id IS NULL OR TRIM(sync_id) = ?)',
+                  whereArgs: [label.toLowerCase(), keepId, presetId],
+                );
+              }
+            }
+            final missing = await db.query(
+              'quick_spends',
+              columns: ['id'],
+              where: "sync_id IS NULL OR TRIM(sync_id) = ''",
+            );
+            for (final row in missing) {
+              await db.update(
+                'quick_spends',
+                {'sync_id': 'legacy-${row['id']}'},
+                where: 'id = ?',
+                whereArgs: [(row['id'] as num).toInt()],
+              );
+            }
+          }
+          break;
         default:
           break;
       }

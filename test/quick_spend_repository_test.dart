@@ -243,7 +243,7 @@ void main() {
     );
     expect(marker.single['setting_value'], 'kept');
     expect((await repository.all()).length, quickSpendPresets.length);
-    expect(AppConstants.databaseVersion, 18);
+    expect(AppConstants.databaseVersion, 19);
     final columns = await upgraded.rawQuery('PRAGMA table_info(transactions)');
     expect(
       columns.map((c) => c['name']),
@@ -258,5 +258,26 @@ void main() {
       contains('created_by'),
       reason: 'v16 -> v17 adds the entity creator column additively',
     );
+  });
+
+  test('v18 repair assigns deterministic preset identities', () async {
+    // Force seeding first (all() runs the idempotent seed step).
+    await repository.all();
+    var db = await database.database;
+    // Legacy shape: seeded row with NULL sync_id, as on phones that seeded
+    // before deterministic preset IDs existed.
+    await db.update('quick_spends', {
+      'sync_id': null,
+    }, where: "label = 'Medicine'");
+    await db.execute('PRAGMA user_version = 18');
+    await database.close();
+
+    final upgraded = await database.database;
+    final rows = await upgraded.query(
+      'quick_spends',
+      where: "label = 'Medicine'",
+    );
+    expect(rows, hasLength(1));
+    expect(rows.single['sync_id'], 'preset-medicine');
   });
 }

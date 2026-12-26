@@ -3,9 +3,9 @@
 ## Current state
 
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
-- Database schema: **v18**
+- Database schema: **v19**
 - Analyzer: clean
-- Test suite: **204/204 passing**
+- Test suite: **206/206 passing**
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
@@ -24,6 +24,53 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 52 - Fix quick-spend UNIQUE(label) sync failure on join (device-reported)
+
+**Error (from device)**
+
+- Joining a virtual book failed with "16 shared record(s) could not be
+  applied … UNIQUE constraint failed: quick_spends.label" while inserting a
+  synced "Medicine" row whose local namesake had no sync_id.
+
+**Root cause**
+
+- Phones install seeded preset quick spends with `sync_id = NULL`. Once
+  quick spends sync (Batch 48), each phone pushes its presets under random
+  UUIDs, while the other phone already has untitled rows with the same
+  labels — applying the remote record inserted a second row per label and
+  violated `UNIQUE(label)`. Fixed per user's confirmed decision: the same
+  seed label on two phones is the same item and must converge to one.
+
+**Implemented fixes**
+
+- `QuickSpendRepository.seedDefaults` now stamps deterministic preset
+  identities (`preset-<label>`), so every install seeds identical sync IDs
+  going forward.
+- Migration v18 -> v19 repairs existing data: built-in labels collapse onto
+  the deterministic preset ID (lowest row kept; NULL-identity duplicates
+  removed), and any remaining NULL identities (renamed presets/custom rows
+  from before v18) are backfilled (`legacy-<id>`), so stuck rows finally
+  sync. No labels or amounts are deleted beyond NULL-identity duplicates of
+  the same preset label.
+- Defensive apply: `_applyQuickSpendRecord` no longer inserts blindly — with
+  no sync-ID match it adopts an existing same-label row (remote wins when
+  newer; otherwise the local row keeps its values and adopts the remote
+  identity for future last-write-wins), so no future path can reproduce
+  this constraint error.
+
+**Tests executed**
+
+- `dart format` on all changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **206/206 passed** (adds a regression test replaying the
+  exact device scenario — seeded NULL-identity "Medicine" meeting a synced
+  copy — plus the v18 repair migration test).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 51 - Rebuilt release APKs after Batch 50
 

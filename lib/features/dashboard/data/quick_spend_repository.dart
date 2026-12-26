@@ -55,6 +55,11 @@ class QuickSpendRepository {
     var order = 0;
     for (final preset in quickSpendPresets) {
       await db.insert(table, {
+        // Deterministic identity: the same built-in item seeded on any
+        // phone carries the same sync_id, so phones sharing a virtual book
+        // converge on ONE item instead of inserting duplicate-label copies
+        // (which violated UNIQUE(label) on first sync).
+        'sync_id': presetSyncId(preset.label),
         'label': preset.label,
         'description': preset.description,
         'icon_name': preset.iconName,
@@ -66,6 +71,11 @@ class QuickSpendRepository {
       }, conflictAlgorithm: ConflictAlgorithm.ignore);
     }
   }
+
+  /// Stable sync ID for a built-in preset, derived only from its label so
+  /// every install seeds the identical identity (see [seedDefaults]).
+  static String presetSyncId(String label) =>
+      'preset-${label.trim().toLowerCase()}';
 
   Future<void> ensureSeeded() async {
     final db = await _database.database;

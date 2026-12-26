@@ -994,16 +994,52 @@ class SharedBookService {
         whereArgs: [record.syncId],
         limit: 1,
       );
-      if (rows.isEmpty) {
-        await txn.insert('quick_spends', row);
-      } else {
+      if (rows.isNotEmpty) {
         await txn.update(
           'quick_spends',
           row,
           where: 'id = ?',
           whereArgs: [(rows.first['id'] as num).toInt()],
         );
+        return;
       }
+      // No row with this sync ID yet — but a row with the same label may
+      // exist (legacy NULL-identity seeds, or the same name created
+      // independently on two phones). Adopt that row instead of inserting
+      // a duplicate that would violate UNIQUE(label); last-write-wins then
+      // decides by updated_at, exactly like other conflicts.
+      final label = (payload['label'] as String?)?.trim();
+      if (label != null && label.isNotEmpty) {
+        final byLabel = await txn.query(
+          'quick_spends',
+          columns: ['id', 'updated_at'],
+          where: 'LOWER(TRIM(label)) = ?',
+          whereArgs: [label.toLowerCase()],
+          limit: 1,
+        );
+        if (byLabel.isNotEmpty) {
+          final existingMs = _msOf(byLabel.first['updated_at'] as String?);
+          if (existingMs != null && existingMs >= record.updatedAtMs) {
+            // Local copy is newer: keep it and adopt the remote identity so
+            // future syncs match by ID; the push pass re-sends our values.
+            await txn.update(
+              'quick_spends',
+              {'sync_id': record.syncId},
+              where: 'id = ?',
+              whereArgs: [(byLabel.first['id'] as num).toInt()],
+            );
+            return;
+          }
+          await txn.update(
+            'quick_spends',
+            row,
+            where: 'id = ?',
+            whereArgs: [(byLabel.first['id'] as num).toInt()],
+          );
+          return;
+        }
+      }
+      await txn.insert('quick_spends', row);
     });
     return true;
   }

@@ -566,6 +566,46 @@ void main() {
     expect(byDescription['Dinner'], 'Ravi');
   });
 
+  test(
+    'seeded quick spends with legacy NULL identity adopt synced copies',
+    () async {
+      final serviceA = makeService(<String, String>{}, booksA);
+      final created = await serviceA.createVirtualBook(
+        name: 'Family ledger',
+        secret: 'fixed-strong-secret',
+        memberName: 'Asha',
+      );
+      // Simulate a phone from before deterministic preset IDs: the seeded
+      // "Medicine" exists locally with NO sync_id (exactly the row shape
+      // behind the reported UNIQUE(label) failure on join).
+      final repoA = QuickSpendRepository(AppDatabase.instance);
+      await repoA.all();
+      final db = await AppDatabase.instance.database;
+      await db.update('quick_spends', {
+        'sync_id': null,
+      }, where: "label = 'Medicine'");
+      await serviceA.syncNow();
+
+      // Friend joins: her seeded Medicine (random/preset identity on her
+      // phone) must converge with Asha's row instead of colliding.
+      final serviceB = makeService(<String, String>{}, booksB);
+      await serviceB.joinVirtualBook(key: created.key, memberName: 'Ravi');
+
+      final repoB = QuickSpendRepository(AppDatabase.instance);
+      final medicines = (await repoB.all())
+          .where((s) => s.label.toLowerCase() == 'medicine')
+          .toList();
+      expect(medicines, hasLength(1));
+      expect(medicines.single.syncId, isNotNull);
+
+      // And the reverse direction also converges without error.
+      await booksA.switchTo(created.book);
+      await serviceA.syncNow();
+      final labelsA = (await repoA.all()).map((s) => s.label).toList();
+      expect(labelsA.where((l) => l.toLowerCase() == 'medicine'), hasLength(1));
+    },
+  );
+
   test('quick spends sync between phones (create, rename, delete)', () async {
     final serviceA = makeService(<String, String>{}, booksA);
     final created = await serviceA.createVirtualBook(
