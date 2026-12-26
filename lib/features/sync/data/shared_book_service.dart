@@ -75,6 +75,14 @@ class SharedBookService {
 
   bool _syncInProgress = false;
 
+  /// Book-isolation invariant: syncs run against the single live database
+  /// connection, so the book whose wallet is being synced is tracked here.
+  /// [syncNow] stamps it, [_guardBook] re-checks it before every apply/push,
+  /// and any mismatch aborts loudly instead of mixing books. All books live
+  /// in separate database files with separate sync settings, secrets (keyed
+  /// by wallet) and server documents, so this is defense-in-depth.
+  String? _syncingWallet;
+
   // Live (snapshot-driven) sync for the currently open book: Firestore
   // listeners wake a debounced syncNow as soon as any phone changes a
   // record, and the callback lets the UI refresh without reopening anything.
@@ -273,6 +281,12 @@ class SharedBookService {
       for (final book in candidates) {
         try {
           if (book.id != (await books.activeBook()).id) {
+            // Switch + sync strictly one book at a time; switching the live
+            // database while a sync of the previous book is in flight is
+            // exactly how books could mix, so wait it out first.
+            while (_syncInProgress) {
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+            }
             await books.switchTo(book);
           }
           final result = await syncNow();
@@ -423,7 +437,9 @@ class SharedBookService {
     final key = SyncCrypto.deriveKey(password, _decodeSalt(saltBase64));
 
     _syncInProgress = true;
+    _syncingWallet = wallet;
     try {
+      await _guardBook(wallet);
       final remoteEntities = await _backend.fetchRecords(wallet, 'entity');
       final remoteTransactions = await _backend.fetchRecords(
         wallet,
@@ -438,6 +454,7 @@ class SharedBookService {
       Object? firstFailure;
       // Apply record-by-record: one damaged or undecodable record must never
       // abort the whole pull and hide every other entry in the book.
+      await _guardBook(wallet);
       for (final record in remoteEntities) {
         try {
           if (await _applyEntityRecord(record, key)) pulled++;
@@ -555,6 +572,7 @@ class SharedBookService {
         );
       }
 
+      await _guardBook(wallet);
       await _backend.upsertRecords(wallet, toPush);
       if (failures > 0) {
         throw StateError(
@@ -569,6 +587,27 @@ class SharedBookService {
       return SyncResult(pulled: pulled, pushed: toPush.length);
     } finally {
       _syncInProgress = false;
+      _syncingWallet = null;
+    }
+  }
+
+  /// Book-isolation guard: throws when the live database no longer holds
+  /// the book [wallet] being synced (e.g. the user switched books mid-sync).
+  /// Callers surface this like any sync failure and retry later; nothing is
+  /// applied or pushed across books.
+  Future<void> _guardBook(String wallet) async {
+    if (_syncingWallet != null && _syncingWallet != wallet) {
+      throw StateError(
+        'Sync cancelled: another book is syncing on this phone. '
+        'No data was mixed between books; tap Sync now to retry this book.',
+      );
+    }
+    final current = await state();
+    if (current.walletId != wallet) {
+      throw StateError(
+        'Sync cancelled: the open book changed while syncing. '
+        'No data was mixed between books; tap Sync now to retry this book.',
+      );
     }
   }
 

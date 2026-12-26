@@ -5,7 +5,7 @@
 - Branch: `development` (created from `main` without discarding existing uncommitted work)
 - Database schema: **v19**
 - Analyzer: clean
-- Test suite: **206/206 passing**
+- Test suite: **207/207 passing**
 - App remains offline-first; live virtual-book sync (single NAMU key, with legacy
   Wallet ID + password support, via Firebase Firestore) is opt-in per virtual book.
   All money is integer paise; dates are local calendar dates.
@@ -24,6 +24,50 @@
   start/resume multi-book sync (see Batch 33C).
 
 ## Batches
+
+### Batch 54 - Book isolation audit + sync guard (books never mix)
+
+**Audit findings (all verified in code)**
+
+- Each book is a separate SQLite file (`namu.db` for the default book,
+  `namu_book_<ts>.db` otherwise) behind one live connection switched only
+  via `BooksRepository.switchTo`; every repository resolves the database
+  through that connection, so no query can read another book's tables.
+- Sync addressing is per wallet throughout: documents live under
+  `shared_books/{walletId}/…` with per-wallet encryption secrets in secure
+  storage, per-book sync settings inside each book database, tombstones in
+  the owning book's file, and join refuses a wallet already present
+  (`byWalletId`). Backup/restore and clear-all operate on the open book's
+  file only; exports query the open book only.
+- The one real leak: `syncAllVirtualBooksQuietly` switched the live
+  database between books while a previous book's sync could still be in
+  flight, and nothing re-checked the open book mid-sync — a user switching
+  books at the wrong moment could apply/push one book's records against
+  another book's database/identity.
+
+**Fixes**
+
+- The sync-all round now waits for any in-flight sync before switching to
+  the next book.
+- `syncNow` stamps the wallet it is syncing (`_syncingWallet`) and
+  `_guardBook` re-validates — before fetching, before applying, and before
+  pushing — that the same wallet is still the open book and no other book's
+  sync is running. Any mismatch aborts loudly with "No data was mixed
+  between books" and syncs nothing, instead of ever crossing files.
+
+**Tests executed**
+
+- `dart format` on changed Dart files: completed.
+- `flutter analyze`: `No issues found!`
+- `flutter test`: **207/207 passed** (adds a two-virtual-books isolation
+  test with identical entity names/descriptions/labels asserting per-book
+  amounts stay separate locally and per-wallet server documents never
+  cross).
+
+**Commit / push**
+
+- Commit: pending (this batch, after verification).
+- GitHub push: pending.
 
 ### Batch 53 - Rebuilt release APKs after Batch 52
 

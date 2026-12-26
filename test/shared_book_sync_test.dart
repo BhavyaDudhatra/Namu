@@ -873,6 +873,85 @@ void main() {
     expect(descriptions, isNot(contains('Broken entry')));
   });
 
+  test('books never mix: same labels stay separate across syncs', () async {
+    final serviceA = makeService(<String, String>{}, booksA);
+    final family = await serviceA.createVirtualBook(
+      name: 'Family ledger',
+      secret: 'family-strong-secret',
+      memberName: 'Asha',
+    );
+    final famEntity = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Shared Name',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await transactions.create(
+      entityId: famEntity,
+      type: TransactionType.send,
+      amountPaise: 11100,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:00',
+      description: 'Lunch',
+    );
+    await serviceA.syncNow();
+
+    final club = await serviceA.createVirtualBook(
+      name: 'Club ledger',
+      secret: 'club-strong-secret',
+      memberName: 'Asha',
+    );
+    final clubEntity = await entities.create(
+      LedgerEntity(
+        type: EntityType.person,
+        name: 'Shared Name',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await transactions.create(
+      entityId: clubEntity,
+      type: TransactionType.send,
+      amountPaise: 22200,
+      paymentMode: PaymentMode.cash,
+      date: now,
+      time: '09:00',
+      description: 'Lunch',
+    );
+    await serviceA.syncNow();
+
+    // Phone B joins both, then every book is synced again (and a full
+    // sync-all round runs, which switches the live database per book).
+    final serviceB = makeService(<String, String>{}, booksB);
+    await serviceB.joinVirtualBook(key: family.key, memberName: 'Ravi');
+    await serviceB.joinVirtualBook(key: club.key, memberName: 'Ravi');
+    await serviceB.syncAllVirtualBooksQuietly();
+    await serviceA.syncAllVirtualBooksQuietly();
+
+    Future<List<int>> amountsFor(LedgerBook book) async {
+      await booksB.switchTo(book);
+      final txs = await transactions.query(const TransactionFilter());
+      return txs.map((t) => t.amountPaise).toList()..sort();
+    }
+
+    // Each local book holds exactly its own entry — never the other's,
+    // even though entity names and descriptions are identical.
+    expect(await amountsFor(family.book), [11100]);
+    expect(await amountsFor(club.book), [22200]);
+
+    // Server-side: each wallet document holds only its own records.
+    final famWallet = SyncIds.normalizeWalletId(family.key.split('-')[1]);
+    final clubWallet = SyncIds.normalizeWalletId(club.key.split('-')[1]);
+    final famTxs = await backend.fetchRecords(famWallet!, 'transaction');
+    final clubTxs = await backend.fetchRecords(clubWallet!, 'transaction');
+    expect(famTxs, hasLength(1));
+    expect(clubTxs, hasLength(1));
+    expect(famTxs.single.syncId, isNot(clubTxs.single.syncId));
+  });
+
   test(
     'quiet sync covers every virtual book and restores the open book',
     () async {
