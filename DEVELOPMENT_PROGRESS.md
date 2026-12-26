@@ -66,8 +66,8 @@
 
 **Commit / push**
 
-- Commit: pending (this batch, after verification).
-- GitHub push: pending.
+- Commit: `8eda46060128ccf259c8244f07b5a70c4dd9d222` (`fix: guarantee virtual-book data never mixes during sync (54)`)
+- GitHub push: confirmed on `origin/development` (same hash).
 
 ### Batch 53 - Rebuilt release APKs after Batch 52
 
